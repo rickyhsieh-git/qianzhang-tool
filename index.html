@@ -1,0 +1,3228 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>簽章工具</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ivanagyro/tw-kai@20260805.1.0/tw-kai.css">
+<style>
+:root {
+  --kai: "TW-Kai", "DFKai-SB", "BiauKai", serif;
+  --desk: #E8E6E1;
+  --panel-bg: #F7F5F0;
+  --chip: #ECE7DB;
+  --ink: #1F2328;
+  --ink-soft: #5A6068;
+  --ink-faint: #8B9199;
+  --paper: #FFFFFF;
+  --field: #FFFFFF;
+  --preview-bg: #FAFAF9;
+  --hover: #F5F6F4;
+  --disabled-bg: #F0F1EF;
+  --seal: #B03A2E;
+  --seal-wash: rgba(176, 58, 46, 0.10);
+  --line: #D8D2C6;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --desk: #171A20;
+    --panel-bg: #20242D;
+    --chip: #2E3440;
+    --ink: #ECE9E2;
+    --ink-soft: #A3ABB8;
+    --ink-faint: #7C8594;
+    --paper: #20242D;
+    --field: #262B35;
+    --preview-bg: #232833;
+    --hover: #2A303C;
+    --disabled-bg: #1B1F27;
+    --seal: #D95D4E;
+    --seal-wash: rgba(217, 93, 78, 0.16);
+    --line: #383F4C;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--kai);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: var(--field);
+  padding: 7px 14px;
+  border-radius: 9px;
+  min-height: 38px;
+  font-size: 14px;
+  line-height: 1.25;
+  transition: background .12s, border-color .12s;
+}
+button:hover:not(:disabled) { background: var(--hover); border-color: var(--ink-faint); }
+button:disabled { opacity: .4; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+
+.primary { background: var(--seal); color: #FFF; border-color: var(--seal); font-weight: 700; }
+.primary:hover:not(:disabled) { background: var(--seal); border-color: var(--seal); opacity: .88; }
+
+/* ---------- 版面（比照 PDF 修改工具：頂欄＋左頁面右控制，模式列在右欄最上方） ---------- */
+.app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.topbar {
+  flex-shrink: 0; z-index: 40;
+  background: var(--panel-bg); border-bottom: 1px solid var(--line);
+  padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+}
+.topbar .fileinfo { min-width: 0; flex: 1 1 160px; }
+.topbar .fname {
+  font-weight: 700; font-size: 14px; line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.topbar .fmeta {
+  font-size: 12px; line-height: 1.35; color: var(--ink-soft);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.top-actions { margin-left: auto; display: flex; gap: 8px; flex-shrink: 0; }
+.top-actions button { white-space: nowrap; }
+
+/* 模式列在右邊控制欄最上方，位於頂欄「開啟 PDF／存檔」下方 */
+.modebar-wrap {
+  flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.mode-hint { font-size: 13px; color: var(--ink-soft); }
+
+.shell {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; gap: 14px; align-items: stretch;
+  padding: 10px 12px max(12px, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+}
+.stage-wrap { position: relative; flex: 1; min-width: 0; }
+.stage {
+  position: absolute; inset: 0;
+  overflow: auto;
+  padding: 1.25rem .5rem 1.5rem;
+  display: flex; flex-direction: column; align-items: center; gap: 1.25rem;
+}
+.page-indicator {
+  position: absolute; top: .5rem; right: .5rem; z-index: 5;
+  padding: .25rem .6rem; border-radius: 8px;
+  background: var(--panel-bg); border: 1px solid var(--line);
+  color: var(--ink-soft); font-size: .8rem;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
+
+.panel {
+  width: 368px; flex-shrink: 0;
+  background: var(--panel-bg);
+  border: 1px solid var(--line); border-radius: 14px;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+
+/* ---------- 引擎狀態（右邊控制欄上方；未開檔時左邊先空白） ---------- */
+.engine-box {
+  flex-shrink: 0;
+  padding: .7rem 1.25rem; border-bottom: 1px solid var(--line);
+  font-size: .85rem; color: var(--ink-soft);
+}
+.engine-box .engine-note {
+  margin: .5rem 0 0; font-size: .78rem; color: var(--ink-faint); line-height: 1.5;
+}
+.engine-bar {
+  height: 6px; border-radius: 3px; background: var(--line);
+  overflow: hidden; margin: .45rem 0;
+}
+.engine-bar > div { height: 100%; width: 0%; background: var(--seal); transition: width .2s; }
+.engine-box .err { color: var(--seal); }
+
+body.dropping::after {
+  content: '放開以開啟';
+  position: fixed; inset: .75rem; z-index: 50; pointer-events: none;
+  border: 2px dashed var(--seal); border-radius: 6px;
+  background: var(--seal-wash);
+  display: grid; place-items: center;
+  font-size: 1.8rem; letter-spacing: .18em; text-indent: .18em; color: var(--seal);
+}
+
+/* ---------- 頁面 ---------- */
+.sheet {
+  position: relative; background: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(0,0,0,.10), 0 6px 22px rgba(0,0,0,.09);
+  cursor: crosshair; align-self: center; flex-shrink: 0;
+}
+.sheet canvas { display: block; width: 100%; height: 100%; }
+.sheet-no {
+  position: absolute; top: -1.35rem; left: .2rem;
+  font-size: .8rem; color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+.overlay {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; overflow: visible; z-index: 4;
+}
+.mark { pointer-events: auto; cursor: grab; touch-action: none; }
+.mark text { font-family: var(--kai); font-weight: 400; fill: #000; }
+.mark rect { fill: transparent; stroke: transparent; stroke-width: 1; }
+.mark:hover rect { stroke: var(--ink-faint); }
+.mark.on rect { fill: var(--seal-wash); stroke: var(--seal); }
+.mark:focus-visible rect { stroke: var(--seal); stroke-width: 2; }
+
+/* ---------- 模式按鈕 ---------- */
+.mode-bar {
+  display: flex; flex-wrap: nowrap; gap: 2px; width: 100%;
+  background: var(--chip); border-radius: 11px; padding: 3px;
+}
+.mode-bar button {
+  flex: 1 1 0; min-width: 0;
+  border: 0; background: transparent; border-radius: 8px;
+  min-height: 36px; padding: 6px 4px; font-size: 14px;
+  text-align: center; white-space: nowrap;
+}
+.mode-bar button:hover:not(:disabled) { background: transparent; }
+.mode-bar button[aria-pressed="true"] {
+  background: var(--field); font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0,0,0,.15);
+}
+
+/* ---------- 日期時間（formfill） ---------- */
+.ff-bar {
+  padding: .7rem 1.25rem; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; gap: .7rem; flex-wrap: wrap;
+}
+.ff-sw {
+  display: flex; align-items: center; gap: .4rem; cursor: pointer;
+  font-size: .9rem; user-select: none; flex-shrink: 0; min-height: 36px;
+}
+.ff-bar button { padding: .25rem .6rem; font-size: .85rem; flex-shrink: 0; }
+.ff-info {
+  margin-left: auto; font-size: .8rem; color: var(--ink-faint);
+  text-align: right; min-width: 0;
+}
+.ff-info.bad { color: var(--seal); flex: 1 0 100%; margin-left: 0; text-align: left; line-height: 1.4; }
+.ff-hit {
+  position: absolute; z-index: 5; cursor: pointer; border-radius: 2px;
+  background: var(--seal-wash); outline: 1px solid var(--seal);
+  outline-offset: 1px; transition: background .12s;
+}
+.ff-hit:hover { background: rgba(176,58,46,.2); }
+.ff-hit.done { background: rgba(31,35,40,.06); outline-color: var(--ink-faint); }
+.ff-hit.pre { background: transparent; outline: 1px dashed var(--ink-faint); cursor: not-allowed; }
+.ff-gauge { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ---------- 修改文字 ---------- */
+.stage.edit-mode .sheet { cursor: text; }
+.edit-hover {
+  position: absolute; z-index: 3; pointer-events: none; border-radius: 2px;
+  background: var(--seal-wash); outline: 1px solid var(--seal); outline-offset: 1px;
+}
+.pv-ctl textarea {
+  flex: 1 1 auto; width: 100%; min-width: 0; min-height: 38px;
+  padding: .45rem .5rem; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--field);
+  line-height: 1.45; resize: none;
+}
+.pv-ctl textarea:disabled { background: var(--disabled-bg); color: var(--ink-faint); }
+.edit-orig {
+  margin-top: .4rem; font-size: .8rem; color: var(--ink-faint);
+  line-height: 1.45; word-break: break-all;
+}
+.edit-actions { display: flex; gap: .5rem; margin-top: .55rem; }
+.edit-actions button { flex: 1; min-height: 38px; }
+/* 還沒按「確定」的草稿：虛線框，和已記錄的實線框區分 */
+.mark.edit-draft { cursor: text; }
+.mark.edit-draft rect { stroke: var(--seal); stroke-dasharray: 4 3; }
+
+/* ---------- 蓋章預覽 ---------- */
+.stamp-preview {
+  display: none; padding: .75rem 1.25rem;
+  border-bottom: 1px solid var(--line); background: var(--preview-bg);
+}
+.stamp-preview.active { display: block; flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.stamp-preview-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .5rem; margin-bottom: .45rem;
+}
+.stamp-preview-label { font-size: .8rem; color: var(--ink-faint); }
+.del { padding: .15rem .6rem; font-size: .82rem; white-space: nowrap; }
+.pv-pos {
+  display: flex; align-items: center; gap: .6rem; margin-top: .5rem;
+  font-size: .85rem; color: var(--ink-soft);
+}
+.pv-pos .seg { flex: 1; }
+.pv-row { display: flex; gap: 0; }
+.pv-col { flex: 1 1 0; min-width: 0; }
+.pv-col > label {
+  display: flex; align-items: center; gap: .3rem; min-height: 1.5rem;
+  font-size: .85rem; color: var(--ink-soft); margin-bottom: .25rem;
+}
+.pv-ctl { display: flex; gap: 0; }
+.pv-ctl input:focus-visible { position: relative; z-index: 1; }
+.pv-ctl input[type=text] {
+  flex: 1 1 auto; width: 100%; min-width: 0; min-height: 38px;
+  padding: .45rem .5rem; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--field);
+}
+.pv-ctl input[type=number] {
+  flex: 0 0 2.9rem; width: 2.9rem; min-height: 38px;
+  padding: .45rem 0 .45rem .3rem; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--field);
+  text-align: right; font-variant-numeric: tabular-nums;
+}
+/* 字級的上下三角形平常隱藏，滑鼠移上（或聚焦）才出現 */
+.pv-ctl input[type=number]::-webkit-inner-spin-button {
+  opacity: 0; transition: opacity .12s;
+}
+.pv-ctl input[type=number]:not(:disabled):hover::-webkit-inner-spin-button,
+.pv-ctl input[type=number]:focus::-webkit-inner-spin-button { opacity: 1; }
+.pv-ctl input:disabled { background: var(--disabled-bg); color: var(--ink-faint); }
+input[type=checkbox] { margin: 0; accent-color: var(--ink); width: 18px; height: 18px; }
+
+.hist { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; max-height: 4.6rem; overflow-y: auto; }
+.hist:empty { display: none; }
+.chip {
+  display: inline-flex; max-width: 100%;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--field); overflow: hidden;
+}
+.chip button {
+  border: 0; border-radius: 0; background: transparent;
+  padding: .1rem .45rem; line-height: 1.5; min-height: 36px;
+}
+.chip .chip-t {
+  font-size: .95rem; max-width: 9rem; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.chip .chip-x { padding: .1rem .55rem; color: var(--ink-faint); border-left: 1px solid var(--line); }
+.chip .chip-x:hover:not(:disabled) { color: var(--seal); border-left-color: var(--line); }
+
+.seg { display: flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; padding: .38rem 0;
+  font-size: .9rem; background: var(--field); min-height: 38px;
+}
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+
+/* ---------- 側欄 ---------- */
+.list { flex: 1 1 0; min-height: 7rem; overflow-y: auto; }
+.empty { padding: 2.5rem 1.5rem; color: var(--ink-soft); text-align: center; font-size: .95rem; }
+.item {
+  padding: .85rem 1.25rem; border-bottom: 1px solid var(--line);
+  cursor: pointer; display: flex; gap: .75rem; align-items: baseline;
+  min-height: 44px;
+}
+.item:hover { background: var(--preview-bg); }
+.item.on { background: var(--seal-wash); box-shadow: inset 3px 0 0 var(--seal); }
+.item-pg {
+  color: var(--ink-faint); font-size: .8rem;
+  font-variant-numeric: tabular-nums; flex-shrink: 0; min-width: 2.4em;
+}
+.item-nm { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-dt { color: var(--ink-soft); font-size: .82rem; flex-shrink: 0; }
+
+.toast {
+  position: fixed;
+  bottom: calc(1.5rem + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+  left: 50%; transform: translateX(-50%);
+  background: var(--ink); color: var(--paper);
+  padding: .6rem 1.1rem; border-radius: 11px; font-size: .92rem; z-index: 60;
+  max-width: min(92vw, 560px); text-align: center;
+}
+
+.pw-row {
+  display: none; flex-shrink: 0; gap: 8px; justify-content: center;
+  padding: 8px 12px; background: var(--panel-bg);
+  border-bottom: 1px solid var(--line);
+}
+.pw-row input {
+  flex: 0 1 360px; padding: 8px 10px; border: 1px solid var(--line);
+  border-radius: 9px; background: var(--field); min-height: 38px; min-width: 0;
+}
+
+@media (max-width: 820px) {
+  .topbar .fname { font-size: 13px; }
+  .top-actions button { padding: 7px 10px; }
+  .modebar-wrap { padding: 8px; }
+  .mode-bar button { padding: 6px 2px; font-size: 13.5px; }
+  .shell { flex-direction: column; gap: 8px; padding: 8px 8px max(8px, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+  .panel {
+    order: -1; width: auto;
+    max-height: 46dvh; flex-shrink: 1;
+  }
+  .panel[hidden] { display: none; }
+  /* 未開檔時下方是空白，面板不用限高，提示不要被截斷 */
+  body:not(.has-doc) .panel { max-height: none; flex-shrink: 0; }
+  body:not(.has-doc) .list { flex: 0 0 auto; min-height: 0; }
+  .stage { padding: .75rem .25rem 1rem; }
+  .list { min-height: 3.5rem; }
+  .empty { padding: 1.2rem 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="topbar">
+    <div class="fileinfo">
+      <div class="fname" id="docName">尚未開啟檔案</div>
+      <div class="fmeta" id="docMeta">簽章・新增文字・日期時間・修改文字</div>
+    </div>
+    <div class="top-actions">
+      <button id="reset">開啟 PDF</button>
+      <button class="primary" id="save" disabled>存檔</button>
+    </div>
+  </header>
+
+  <div class="pw-row" id="pwRow">
+    <input type="password" id="pwInput" placeholder="這份 PDF 有密碼，請輸入" aria-label="PDF 密碼">
+    <button id="pwBtn">解鎖</button>
+  </div>
+
+<div class="shell">
+  <div class="stage-wrap">
+    <!-- 未開檔時左邊先空白，開啟與編輯都在右邊 -->
+    <main class="stage" id="stage"></main>
+    <div class="page-indicator" id="pageIndicator" hidden></div>
+  </div>
+
+  <aside class="panel" id="panel">
+    <div class="modebar-wrap" id="modeBarWrap">
+      <div class="mode-bar" id="modeBar" role="group" aria-label="編輯模式">
+        <button data-mode="namedate" aria-pressed="true">簽章</button>
+        <button data-mode="text" aria-pressed="false">新增文字</button>
+        <button data-mode="formfill" aria-pressed="false">日期時間</button>
+        <button data-mode="edit" aria-pressed="false">修改文字</button>
+      </div>
+      <span class="mode-hint" id="modeHint">尚未開啟 PDF：可先填好，再按上方「開啟 PDF」。</span>
+    </div>
+    <div class="engine-box" id="engineBox">
+      <div id="engineStatus">mupdf.js 引擎載入中…</div>
+      <div class="engine-bar" id="engineProgress"><div id="engineProgressBar"></div></div>
+      <button id="engineRetry" hidden>重新載入引擎</button>
+      <p class="engine-note">PDF 只在這台裝置的瀏覽器裡處理，不上傳；也可以把 PDF 拖進視窗任何地方開啟。引擎 MuPDF.js 1.28.6（AGPL-3.0）與字型全字庫正楷體 TW-Kai 都由 CDN 載入（需要網路），預覽與匯出都用它，只嵌入用到的字。</p>
+    </div>
+    <div class="ff-bar" id="ffBar" hidden>
+      <label class="ff-sw"><input type="checkbox" id="ffOn"><span>整組填入</span></label>
+      <button id="ffAll" disabled>全部填入</button>
+      <span class="ff-info" id="ffInfo"></span>
+    </div>
+
+    <div class="stamp-preview" id="stampPreview">
+      <div class="stamp-preview-head">
+        <span class="stamp-preview-label" id="stampLabel">預覽（點 PDF 決定位置）</span>
+        <button class="del" id="del" disabled>刪除這個簽章</button>
+      </div>
+      <div id="previewInputNamedate" style="display:none; margin-bottom:.5rem;">
+        <div class="pv-row">
+          <div class="pv-col">
+            <label for="pName">姓名</label>
+            <div class="pv-ctl">
+              <input type="text" id="pName" autocomplete="off" placeholder="請輸入姓名">
+              <input type="number" id="pNS" min="10" max="48" step="1" title="姓名大小" aria-label="姓名大小">
+            </div>
+          </div>
+          <div class="pv-col">
+            <label><input type="checkbox" id="pUseDate" checked> 日期</label>
+            <div class="pv-ctl">
+              <input type="text" id="pDate" autocomplete="off" aria-label="日期">
+              <input type="number" id="pDS" min="7" max="28" step="1" title="日期大小" aria-label="日期大小">
+            </div>
+          </div>
+        </div>
+        <div class="hist" id="pNameHist" aria-label="輸入過的姓名"></div>
+        <div class="pv-pos">
+          <span id="layoutLabel">日期位置</span>
+          <div class="seg" role="group" aria-labelledby="layoutLabel" id="segLayout">
+            <button data-layout="stack" aria-pressed="false">下方</button>
+            <button data-layout="inline" aria-pressed="true">同行</button>
+          </div>
+        </div>
+      </div>
+      <div id="previewInputPlain" style="display:none; margin-bottom:.5rem;">
+        <div class="pv-col">
+          <label for="pPlainVal">內容</label>
+          <div class="pv-ctl">
+            <input type="text" id="pPlainVal" autocomplete="off">
+          </div>
+        </div>
+      </div>
+      <div id="previewInputText" style="display:none; margin-bottom:.5rem;">
+        <div class="pv-col">
+          <label for="pText">文字內容</label>
+          <div class="pv-ctl">
+            <input type="text" id="pText" autocomplete="off" value="無關">
+            <input type="number" id="pTS" min="10" max="48" step="1" title="文字大小" aria-label="文字大小">
+          </div>
+        </div>
+        <div class="hist" id="pTextHist" aria-label="輸入過的文字"></div>
+      </div>
+      <div id="previewInputEdit" style="display:none; margin-bottom:.5rem;">
+        <div class="pv-col">
+          <label for="pEdit">整行內容</label>
+          <div class="pv-ctl">
+            <textarea id="pEdit" rows="2" autocomplete="off"
+              placeholder="點 PDF 上的一行文字"></textarea>
+            <input type="number" id="pES" min="6" max="72" step="0.5"
+              title="字級（自動判斷，可調整）" aria-label="字級">
+          </div>
+        </div>
+        <div class="edit-orig" id="pEditOrig"></div>
+        <div class="edit-actions">
+          <button id="pEditOk" disabled>確定</button>
+          <button id="pEditCancel" disabled>取消</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="list" id="list"></div>
+  </aside>
+</div>
+</div>
+
+<input type="file" id="file" accept="application/pdf" hidden>
+<script>
+/* 簽章工具核心邏輯（formfill.py + pdfsign.py 後端的瀏覽器移植）
+   純邏輯、無 DOM：日期時間填空掃描、把標記寫進 PDF。
+   介面在 app script；這裡掛在 window.__pdfsignCore 也方便測試。 */
+(function () {
+"use strict";
+
+/* ---------------- 日期時間填空（固定格式） ----------------
+   固定偵測「異常排除時間　年　月　日　時　分」這一列，不再開放改規則：
+   民國年、月、日置中填在單位字左邊的空格，時、分右對齊；
+   月日時分補零兩位。同一列五個錨點都要找到才算命中，
+   鄰列才不會被誤填；空格裡已有數字代表先前填過。 */
+var FF_RULES = [{
+  id: "abnormal-clear",
+  name: "異常排除時間",
+  labels: ["異常排除時間"],
+  slots: [
+    { mode: "before", anchor: "年", align: "center",
+      value: "roc_year", text: "", digits: null, optional: false },
+    { mode: "before", anchor: "月", align: "center",
+      value: "month", text: "", digits: null, optional: false },
+    { mode: "before", anchor: "日", align: "center",
+      value: "day", text: "", digits: null, optional: false },
+    { mode: "before", anchor: "時", align: "right",
+      value: "hour", text: "", digits: null, optional: false },
+    { mode: "before", anchor: "分", align: "right",
+      value: "minute", text: "", digits: null, optional: false }
+  ]
+}];
+
+var MAX_BLANK = 20;                 // before 空白超過字級倍數，多半撿錯格
+var LEAD = "：:︰﹕";               // 標籤後緊接的裝飾字，跳過去
+var RULED = "＿_﹍﹏ˍ￣‾─━—–－…"; // 底線/點線本身就是填寫欄
+
+/* CJK 相容字正規化：標楷體嵌進 PDF 後「異」常抽成 U+F962，
+   逐字 NFC、長度不變才換，位置對應才不會亂。 */
+function norm(text) {
+  var out = "";
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i], one = ch.normalize("NFC");
+    out += (one.length === 1 ? one : ch);
+  }
+  return out;
+}
+
+/* ---------------- 版面：把整頁的字依基線分群 ----------------
+   PDF 不保證視覺上一列就是文字流裡一行，改用基線分群，
+   標籤和後面的單位字才不會被拆散。字級沿用原文。 */
+function pageRows(page) {
+  var st = page.toStructuredText("preserve-spans");
+  var lines = [], cur = null;
+  st.walk({
+    beginLine: function () { cur = []; },
+    onChar: function (ch, origin, font, size, quad) {
+      var xs = [quad[0], quad[2], quad[4], quad[6]];
+      var ys = [quad[1], quad[3], quad[5], quad[7]];
+      cur.push({ ch: norm(ch),
+                 bbox: [Math.min.apply(null, xs), Math.min.apply(null, ys),
+                        Math.max.apply(null, xs), Math.max.apply(null, ys)],
+                 origin: origin, size: size });
+    },
+    endLine: function () { if (cur && cur.length) lines.push(cur); cur = null; }
+  });
+  st.destroy();
+
+  var rows = [];
+  lines.forEach(function (chars) {
+    var ys = chars.map(function (c) { return c.origin[1]; })
+                  .sort(function (a, b) { return a - b; });
+    var y = ys[Math.floor(ys.length / 2)];
+    var tol = Math.max(1.0, 0.35 * Math.max.apply(null,
+      chars.map(function (c) { return c.size; })));
+    for (var i = 0; i < rows.length; i++) {
+      if (Math.abs(rows[i].y - y) <= tol) {
+        rows[i].chars = rows[i].chars.concat(chars);
+        return;
+      }
+    }
+    rows.push({ y: y, chars: chars.slice() });
+  });
+  rows.forEach(function (row) {
+    row.chars.sort(function (a, b) { return a.bbox[0] - b.bbox[0]; });
+  });
+  return rows.map(function (r) { return r.chars; });
+}
+
+/* ---------------- 修改文字：抓整行 ----------------
+   點下去的那一段先定位，再把同一基線、字級相近、間距不大的
+   相鄰段接成整行（表單的標籤和值常被拆成好幾段）；
+   字級取整行字元大小的中位數，中英文都一樣判斷。
+   段與段之間的大間距補一個空格，英文單字才不會黏在一起。 */
+function medianOf(a) {
+  if (!a.length) return 0;
+  var s = a.slice().sort(function (x, y) { return x - y; });
+  return s[Math.floor(s.length / 2)];
+}
+function pageLines(page) {
+  var st = page.toStructuredText("preserve-spans");
+  var lines = [], cur = null;
+  st.walk({
+    beginLine: function (bbox) { cur = { bbox: bbox, chars: [] }; },
+    onChar: function (ch, origin, font, size, quad) {
+      var xs = [quad[0], quad[2], quad[4], quad[6]];
+      var ys = [quad[1], quad[3], quad[5], quad[7]];
+      cur.chars.push({ ch: norm(ch),
+        bbox: [Math.min.apply(null, xs), Math.min.apply(null, ys),
+               Math.max.apply(null, xs), Math.max.apply(null, ys)],
+        origin: origin, size: size });
+    },
+    endLine: function () {
+      if (cur && cur.chars.length) {
+        var vis = cur.chars.filter(function (c) { return c.ch.trim(); });
+        if (vis.length) {
+          cur.size = medianOf(vis.map(function (c) { return c.size; }));
+          lines.push(cur);
+        }
+      }
+      cur = null;
+    }
+  });
+  st.destroy();
+  lines.sort(function (a, b) {
+    return a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0];
+  });
+  return lines;
+}
+/* 整行文字＋每個字在原稿的 x 位置（xs 與 text 逐字對齊）。
+   連續空白在編輯欄只顯示一個空格（原稿「紀錄單號」那行中間有
+   30 個空格，全顯示沒法編輯），但空格後面的字必須回到原位置：
+   只把壓縮後的文字從行首重排，空白後整段會往左跑掉一大截
+   （2026-12-15 使用者實測「那一行有空白時，字位置會跑掉」）。
+   所以每個字都記原 x，預覽和寫回照原間距流動排版（見 slotPositions）：
+   空白寬度保留，加刪字後段跟著移動，沒改的位置不跑掉。 */
+function lineSlots(chars, size) {
+  var out = [], xs = [], prevRight = null;
+  chars.forEach(function (c) {
+    if (!c.ch.trim()) {
+      if (out.length && out[out.length - 1] !== " ") {
+        out.push(" "); xs.push(c.origin[0]);
+      }
+    } else {
+      if (out.length && out[out.length - 1] !== " " && prevRight !== null &&
+          c.bbox[0] - prevRight > size * 0.45) {
+        out.push(" "); xs.push(prevRight);
+      }
+      out.push(c.ch); xs.push(c.origin[0]);
+    }
+    prevRight = c.bbox[2];
+  });
+  while (out.length && out[out.length - 1] === " ") { out.pop(); xs.pop(); }
+  var text = out.join("");
+  /* 有星平面字等對不齊的情況就不給位置，退回整行重排 */
+  if (Array.from(text).length !== xs.length) xs = null;
+  return { text: text, xs: xs };
+}
+function lineText(chars, size) { return lineSlots(chars, size).text; }
+
+/* 把改過的文字像一般打字一樣流動排版，但保留原稿間距：
+   和原文對得上的字（LCS 對齊）之間，只要中間沒被改過，
+   就照原稿的逐字間距排（xs 的差），所以原稿的大空白
+   （編輯欄只顯示一個空格的那種）寬度原樣保留、不被壓掉，
+   沒改的行位置和原稿一模一樣。加字：後面的字跟著往右移；
+   刪字：後面的字往左補；換成寬／窄的字，後段也跟著移。
+   置中的行加刪字後整行重新置中。改太多、對不上的字過半
+   （整行重寫）就回 null，呼叫端退回從行首／置中整行重排。
+   widths 是新字逐字寬（目前字級），xs 必須已換算到同一個
+   座標系與字級比例。回傳逐字 x 或 null。 */
+function slotPositions(origText, xs, newText, widths, align) {
+  var orig = Array.from(origText || ""), neu = Array.from(newText || "");
+  if (!xs || xs.length !== orig.length || !neu.length) return null;
+  var n = orig.length, m = neu.length, i, j;
+  var dp = [];
+  for (i = 0; i <= n; i++) dp.push(new Array(m + 1).fill(0));
+  for (i = n - 1; i >= 0; i--)
+    for (j = m - 1; j >= 0; j--)
+      dp[i][j] = orig[i] === neu[j]
+        ? dp[i + 1][j + 1] + 1
+        : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  /* 對得上的字要佔較短一邊的一半以上才算「改這一行」：
+     在短行裡加很多字、或刪掉大半行，都還是流動排版；
+     整行換掉只剩幾個巧合相同的字，就退回整行重排。 */
+  if (dp[0][0] < Math.ceil(Math.min(n, m) * 0.5)) return null;
+  var anchor = new Array(m).fill(-1);   // 新字 -> 原文索引，-1 是插入
+  i = 0; j = 0;
+  while (i < n && j < m) {
+    if (orig[i] === neu[j]) { anchor[j] = i; i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+  /* 原稿逐字間距（到下一個字的距離）；大空白就是空格那一格的間距 */
+  var adv = [];
+  for (i = 0; i < n - 1; i++) adv.push(Math.max(0, xs[i + 1] - xs[i]));
+  /* 新插入字的字距補償：原稿若有字距／齊行拉開的間距，
+     插入字也照樣留，後段移動的距離才和打字一致。
+     從沒改到的相鄰字估（間距減字寬），取中位數擋英文寬窄差。 */
+  var extras = [], typical = [];
+  for (j = 0; j < m; j++) if (neu[j].trim() && widths[j] > 0) typical.push(widths[j]);
+  for (j = 0; j < m - 1; j++) {
+    var a0 = anchor[j];
+    if (a0 >= 0 && anchor[j + 1] === a0 + 1 &&
+        orig[a0].trim() && orig[a0 + 1].trim() &&
+        widths[j] > 0 && adv[a0] <= widths[j] * 2)
+      extras.push(Math.max(0, adv[a0] - widths[j]));
+  }
+  var extra = extras.length
+    ? Math.min(medianOf(extras), medianOf(typical) || 0) : 0;
+  var pos = new Array(m).fill(0);
+  pos[0] = xs[0];
+  for (j = 0; j < m - 1; j++) {
+    var a = anchor[j], step;
+    if (a >= 0 && anchor[j + 1] === a + 1) {
+      /* 中間沒改：照原稿間距，大空白原樣保留 */
+      step = adv[a];
+    } else if (a >= 0 && a < n - 1) {
+      /* 原字後面接插入字、或下一個原字被刪掉後補上來：
+         照這個字原本的間距排（它若是空格，間距就是整段空白，
+         插入字落在空白尾端、後段跟著右移）；
+         新字型比原間距寬時至少留字寬，不重疊 */
+      step = Math.max(adv[a], widths[j] || 0);
+    } else {
+      /* 插入字（或原行尾字後面加字）：字寬＋原稿字距 */
+      step = (widths[j] || 0) + (neu[j].trim() ? extra : 0);
+    }
+    pos[j + 1] = pos[j] + step;
+  }
+  if (align === "center" || align === "right") {
+    /* 置中／靠右的行加刪字後整行重新對齊，不往一邊長 */
+    var lastW = widths[m - 1] || 0, origLastW = 0;
+    for (j = 0; j < m; j++)
+      if (anchor[j] === n - 1) origLastW = widths[j] || 0;
+    if (!origLastW) origLastW = medianOf(typical) || 0;
+    var shift = align === "center"
+      ? ((xs[0] + xs[n - 1] + origLastW) -
+         (pos[0] + pos[m - 1] + lastW)) / 2
+      : (xs[n - 1] + origLastW) - (pos[m - 1] + lastW);
+    for (j = 0; j < m; j++) pos[j] += shift;
+  }
+  return pos;
+}
+function rowAt(lines, x, y) {
+  var seed = null, best = 1e9;
+  lines.forEach(function (l) {
+    var b = l.bbox;
+    if (x >= b[0] - 4 && x <= b[2] + 4 && y >= b[1] - 3 && y <= b[3] + 3) {
+      var area = (b[2] - b[0]) * (b[3] - b[1]);
+      if (area < best) { best = area; seed = l; }
+    }
+  });
+  if (!seed) {
+    lines.forEach(function (l) {
+      var b = l.bbox;
+      var d = Math.hypot((b[0] + b[2]) / 2 - x, (b[1] + b[3]) / 2 - y);
+      if (d < best) { best = d; seed = l; }
+    });
+    if (best > 46) return null;
+  }
+  var cy = (seed.bbox[1] + seed.bbox[3]) / 2;
+  var row = lines.filter(function (l) {
+    var lcy = (l.bbox[1] + l.bbox[3]) / 2;
+    return Math.abs(lcy - cy) < Math.max(seed.size, l.size) * 0.62 &&
+           Math.abs(l.size - seed.size) < Math.max(3, seed.size * 0.6);
+  }).sort(function (a, b) { return a.bbox[0] - b.bbox[0]; });
+  var si = row.indexOf(seed), lo = si, hi = si;
+  var maxGap = Math.max(90, seed.size * 7);
+  while (lo > 0 && row[lo].bbox[0] - row[lo - 1].bbox[2] <= maxGap) lo--;
+  while (hi < row.length - 1 &&
+         row[hi + 1].bbox[0] - row[hi].bbox[2] <= maxGap) hi++;
+  row = row.slice(lo, hi + 1);
+
+  var chars = [];
+  row.forEach(function (l) { chars = chars.concat(l.chars); });
+  chars.sort(function (a, b) { return a.bbox[0] - b.bbox[0]; });
+  var vis = chars.filter(function (c) { return c.ch.trim(); });
+  if (!vis.length) return null;
+  var size = Math.round(medianOf(
+    vis.map(function (c) { return c.size; })) * 2) / 2;
+  var bbox = [Math.min.apply(null, vis.map(function (c) { return c.bbox[0]; })),
+              Math.min.apply(null, vis.map(function (c) { return c.bbox[1]; })),
+              Math.max.apply(null, vis.map(function (c) { return c.bbox[2]; })),
+              Math.max.apply(null, vis.map(function (c) { return c.bbox[3]; }))];
+  var slots = lineSlots(chars, size);
+  return {
+    text: slots.text,
+    xs: slots.xs,
+    size: size,
+    bbox: bbox,
+    baseline: medianOf(vis.map(function (c) { return c.origin[1]; })),
+    startX: vis[0].origin[0]
+  };
+}
+
+function isSpace(ch) { return /\s/.test(ch); }
+function prevEdge(chars, i) {
+  for (var j = i - 1; j >= 0; j--)
+    if (!isSpace(chars[j].ch)) return chars[j].bbox[2];
+  return chars[0].bbox[0];
+}
+function nextEdge(chars, i) {
+  for (var j = i + 1; j < chars.length; j++)
+    if (!isSpace(chars[j].ch)) return chars[j].bbox[0];
+  return null;
+}
+
+/* 把一段空白換算成下筆位置（絕對座標，y 是基線）。 */
+function place(chars, ci, slot, left, right) {
+  var size = chars[ci].size;
+  var blank = Math.max(0, right - left);
+  var pad = Math.min(size * 0.25, blank * 0.25);
+  var x = slot.align === "right" ? right - pad
+        : slot.align === "left" ? left + pad
+        : (left + right) / 2;
+  return { kind: slot.value, text: slot.text, digits: slot.digits,
+           align: slot.align, x: x, y: chars[ci].origin[1],
+           size: Math.round(size * 100) / 100,
+           gap: Math.round(Math.max(0, blank - pad) * 100) / 100 };
+}
+
+/* 從 start 開始找一次命中。回傳 {hit, next}；next<0 表示找完了。
+   同一列必須找到全部必要錨點才算命中，鄰列才不會被誤填；
+   空格裡已有數字代表先前填過。 */
+function matchRule(rule, chars, keep, compact, start) {
+  var at = -1, label = "";
+  rule.labels.forEach(function (one) {
+    var pos = compact.indexOf(one, start);
+    if (pos >= 0 && (at < 0 || pos < at)) { at = pos; label = one; }
+  });
+  if (at < 0) return { hit: null, next: -1 };
+
+  var cursor = at + label.length;
+  var anchorCi = keep[cursor - 1];
+  var slots = [], filled = false, boxes = [];
+  for (var j = at; j < cursor; j++) boxes.push(chars[keep[j]].bbox);
+
+  for (var s = 0; s < rule.slots.length; s++) {
+    var slot = rule.slots[s];
+    var explicit = !!slot.anchor, ci;
+    if (explicit) {
+      var pos = compact.indexOf(slot.anchor, cursor);
+      if (pos < 0) {
+        if (slot.optional) continue;
+        return { hit: null, next: cursor };
+      }
+      if (/[0-9]/.test(compact.slice(cursor, pos))) filled = true;
+      ci = keep[pos];
+      cursor = pos + 1;
+    } else {
+      ci = anchorCi;
+    }
+
+    var size = chars[ci].size, left, right;
+    if (slot.mode === "before") {
+      left = prevEdge(chars, ci);
+      right = chars[ci].bbox[0];
+      if (right - left > size * MAX_BLANK) {
+        if (slot.optional) continue;
+        return { hit: null, next: cursor };
+      }
+    } else {
+      if (!explicit) {
+        while (cursor < compact.length && LEAD.indexOf(compact[cursor]) >= 0) {
+          ci = keep[cursor];
+          cursor++;
+        }
+      }
+      left = chars[ci].bbox[2];
+      var ruled = null;
+      while (cursor < compact.length && RULED.indexOf(compact[cursor]) >= 0) {
+        ruled = keep[cursor];
+        cursor++;
+      }
+      if (ruled !== null) right = chars[ruled].bbox[2];
+      else {
+        right = nextEdge(chars, ci);
+        if (right === null) right = left + size * 12;
+      }
+    }
+
+    slots.push(place(chars, ci, slot, left, right));
+    boxes.push([left, chars[ci].bbox[1], right, chars[ci].bbox[3]]);
+    anchorCi = ci;
+  }
+
+  if (!slots.length) return { hit: null, next: cursor };
+  var pad = 2.0;
+  var hit = {
+    rule: rule.id, label: rule.name, filled: filled,
+    rect: [Math.min.apply(null, boxes.map(function (b) { return b[0]; })) - pad,
+           Math.min.apply(null, boxes.map(function (b) { return b[1]; })) - pad,
+           Math.max.apply(null, boxes.map(function (b) { return b[2]; })) + pad,
+           Math.max.apply(null, boxes.map(function (b) { return b[3]; })) + pad],
+    slots: slots
+  };
+  return { hit: hit, next: cursor };
+}
+
+function scanPage(page, rules) {
+  var bounds = page.getBounds();
+  var w = bounds[2] - bounds[0], h = bounds[3] - bounds[1];
+  if (!w || !h) return { hits: [], hasText: false };
+  var hits = [], hasText = false;
+  pageRows(page).forEach(function (chars) {
+    hasText = true;
+    var keep = [];
+    chars.forEach(function (c, i) { if (!isSpace(c.ch)) keep.push(i); });
+    if (!keep.length) return;
+    var compact = keep.map(function (i) { return chars[i].ch; }).join("");
+    rules.forEach(function (rule) {
+      var start = 0;
+      while (start >= 0 && start < compact.length) {
+        var r = matchRule(rule, chars, keep, compact, start);
+        if (r.hit) hits.push(r.hit);
+        if (r.next <= start) break;   // 保險：游標沒前進就停
+        start = r.next;
+      }
+    });
+  });
+  return { hits: hits, hasText: hasText };
+}
+
+/* 時間取瀏覽器本機時間。 */
+function renderSlotValue(slot, d) {
+  function p(n, w) { return String(n).padStart(w, "0"); }
+  var roc = d.getFullYear() - 1911;
+  switch (slot.kind) {
+    case "text":      return slot.text || "";
+    case "roc_year":  return p(roc, slot.digits || 1);
+    case "year":      return p(d.getFullYear(), slot.digits || 1);
+    case "month":     return p(d.getMonth() + 1, slot.digits || 2);
+    case "day":       return p(d.getDate(), slot.digits || 2);
+    case "hour":      return p(d.getHours(), slot.digits || 2);
+    case "minute":    return p(d.getMinutes(), slot.digits || 2);
+    case "second":    return p(d.getSeconds(), slot.digits || 2);
+    case "roc_date":  return "民國" + roc + "年" + (d.getMonth() + 1) + "月" +
+                             d.getDate() + "日";
+    case "roc_short": return roc + "." + p(d.getMonth() + 1, 2) + "." +
+                             p(d.getDate(), 2);
+    default:          return "";
+  }
+}
+
+/* 簽章日期：民國年/月/日，如 115/12/15。 */
+function rocShort(d) {
+  function p(n) { return String(n).padStart(2, "0"); }
+  return String(d.getFullYear() - 1911) + "/" + p(d.getMonth() + 1) +
+         "/" + p(d.getDate());
+}
+
+/* ---------------- 把標記寫進 PDF（向量文字、黑字） ----------------
+   marks: [{page,x,y(比例,基線),name,dateText,nameSize,dateSize,gap,align,
+            layout:'inline'|'stack',redactRect?:[x0,y0,x1,y1]}]
+   有 redactRect 的是修改文字：先把原行真刪除（redaction，
+   不留黑框、不動線條），再在原基線寫上新字；新字清空就是刪整行。
+   loaded: [{file,font}] 已載入的 TW-Kai 分片；sliceFor(cp)->file。
+   回傳缺字清單（全字庫沒有的字以空白代替）。 */
+function finalCTM(pageObj) {
+  var contents = pageObj.get("Contents"), streams = [];
+  if (contents.isArray()) {
+    for (var i = 0; i < contents.length; i++) streams.push(contents.get(i));
+  } else if (!contents.isNull()) streams.push(contents);
+  var text = "";
+  streams.forEach(function (s) {
+    try { text += s.readStream().asString() + "\n"; } catch (e) {}
+  });
+  function mul(m, n) {
+    return [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3],
+            m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3],
+            m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
+  }
+  var ctm = [1, 0, 0, 1, 0, 0], stack = [], operands = [], i = 0;
+  while (i < text.length) {
+    var c = text[i];
+    if (c === "(") {
+      var depth = 1; i++;
+      while (i < text.length && depth) {
+        if (text[i] === "\\") i += 2;
+        else if (text[i] === "(") { depth++; i++; }
+        else if (text[i] === ")") { depth--; i++; }
+        else i++;
+      }
+      operands.push(null); continue;
+    }
+    if (c === "<") {
+      if (text[i + 1] === "<") { operands.push(null); i += 2; continue; }
+      var j = text.indexOf(">", i); i = j < 0 ? text.length : j + 1;
+      operands.push(null); continue;
+    }
+    if (c === ">") { i += 2; continue; }
+    if (c === "[" || c === "]") { i++; continue; }
+    if (c === "%") {
+      var k = text.indexOf("\n", i); i = k < 0 ? text.length : k + 1; continue;
+    }
+    if (/\s/.test(c)) { i++; continue; }
+    var j2 = i;
+    while (j2 < text.length && !/[\s\[\]<>(){}\/%]/.test(text[j2])) j2++;
+    var tok = text.slice(i, j2); i = j2;
+    if (tok === "") { i++; continue; }
+    if (tok[0] === "/") { operands.push(null); continue; }
+    if (/^[+-]?[\d.]+$/.test(tok)) { operands.push(parseFloat(tok)); continue; }
+    if (tok === "q") stack.push(ctm.slice());
+    else if (tok === "Q") { if (stack.length) ctm = stack.pop(); }
+    else if (tok === "cm" && operands.length >= 6)
+      ctm = mul(operands.slice(-6), ctm);
+    operands = [];
+  }
+  return ctm;
+}
+function invertMat(m) {
+  var a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5];
+  var det = a * d - b * c;
+  if (!det) return [1, 0, 0, 1, 0, 0];
+  return [d / det, -b / det, -c / det, a / det,
+          (c * f - d * e) / det, (b * e - a * f) / det];
+}
+function fmt(n) { return (Math.round(n * 10000) / 10000).toString(); }
+
+/* ---------------- redaction 後補回被丟掉的線寬 ----------------
+   原稿的標籤（承辦單位、委外廠商人員這類）常用假粗體：
+   先設很細的線寬（如 0.187 w）再 2 Tr 描邊填字。
+   MuPDF applyRedactions 重寫整頁內容流時會把所有 w 運算子丟掉，
+   2 Tr 卻留著，描邊就用預設線寬 1，沒被改到的標籤整排變粗體
+   （2026-12-15 使用者實測：改了一行，同頁標籤變粗）。
+   修法：redaction 前先記下每個描邊文字區塊原本的線寬，
+   redaction 後把缺的 w 補回該區塊的 BT 之前（依 Tm 位置對應；
+   對不到就用字級的 1%，那是這類表單產生器用的比例）。 */
+function contentStreams(pageObj) {
+  var contents = pageObj.get("Contents"), streams = [];
+  if (contents.isArray()) {
+    for (var i = 0; i < contents.length; i++) streams.push(contents.get(i));
+  } else if (!contents.isNull()) streams.push(contents);
+  return streams;
+}
+function matMul(m, n) {
+  return [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3],
+          m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3],
+          m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
+}
+/* 掃描內容流，列出有描邊（Tr != 0）且真的有秀字的 BT 區塊：
+   {bt: BT 在串流中的位置, tm: [e,f]|null, tmScale, fontSize,
+    tr, w: 當時線寬|null, ctm: 秀字當下的 CTM}
+   all=true 時連沒描邊的區塊也列（判斷被改那行原本有沒有描邊用）。
+   state 可傳入上一段串流結束時的狀態（Contents 是陣列時狀態會延續）；
+   回傳 {blocks, state, unsafe}，遇到 inline image 就 unsafe 不處理。 */
+function scanStrokeBlocks(text, state, all) {
+  var blocks = [], stack = [], operands = [], depth = 0, cur = null;
+  state = state || { w: null, tr: 0, fontSize: null, ctm: [1, 0, 0, 1, 0, 0] };
+  if (!state.ctm) state.ctm = [1, 0, 0, 1, 0, 0];
+  var i = 0;
+  while (i < text.length) {
+    var c = text[i], start = i;
+    if (c === "(") {
+      var d = 1; i++;
+      while (i < text.length && d) {
+        if (text[i] === "\\") i += 2;
+        else if (text[i] === "(") { d++; i++; }
+        else if (text[i] === ")") { d--; i++; }
+        else i++;
+      }
+      if (!depth) operands.push(null);
+      continue;
+    }
+    if (c === "<") {
+      if (text[i + 1] === "<") { if (!depth) operands.push(null); i += 2; continue; }
+      var j = text.indexOf(">", i); i = j < 0 ? text.length : j + 1;
+      if (!depth) operands.push(null);
+      continue;
+    }
+    if (c === ">") { i += 2; continue; }
+    if (c === "[") { depth++; i++; continue; }
+    if (c === "]") {
+      if (depth > 0) depth--;
+      if (!depth) operands.push(null);
+      i++; continue;
+    }
+    if (c === "%") {
+      var k = text.indexOf("\n", i); i = k < 0 ? text.length : k + 1; continue;
+    }
+    if (/\s/.test(c)) { i++; continue; }
+    var j2 = i;
+    while (j2 < text.length && !/[\s\[\]<>(){}\/%]/.test(text[j2])) j2++;
+    var tok = text.slice(i, j2); i = j2;
+    if (tok === "") { i++; continue; }
+    if (depth) continue;               // TJ 陣列裡的數字/字串不是運算元
+    if (tok[0] === "/") { operands.push(null); continue; }
+    if (/^[+-]?[\d.]+$/.test(tok)) { operands.push(parseFloat(tok)); continue; }
+    var a = operands; operands = [];
+    if (tok === "BI") return { blocks: [], state: state, unsafe: true };
+    else if (tok === "q")
+      stack.push({ w: state.w, tr: state.tr, fontSize: state.fontSize,
+                   ctm: state.ctm.slice() });
+    else if (tok === "Q") { if (stack.length) state = stack.pop(); }
+    else if (tok === "cm" && a.length >= 6)
+      state.ctm = matMul(a.slice(-6), state.ctm);
+    else if (tok === "w" && a.length >= 1) {
+      state.w = a[a.length - 1];
+      if (cur && !cur.shown) cur.w = state.w;
+    }
+    else if (tok === "BT")
+      cur = { bt: start, tm: null, tmScale: 1, fontSize: state.fontSize,
+              tr: state.tr, w: state.w, ctm: state.ctm.slice(),
+              shown: false };
+    else if (tok === "ET") cur = null;
+    else if (tok === "Tf" && a.length >= 2) {
+      state.fontSize = a[a.length - 1];
+      if (cur && !cur.shown) cur.fontSize = state.fontSize;
+    }
+    else if (tok === "Tr" && a.length >= 1) {
+      state.tr = a[a.length - 1];
+      if (cur && !cur.shown) cur.tr = state.tr;
+    }
+    else if (tok === "Tm" && a.length >= 6 && cur && !cur.shown) {
+      cur.tm = [a[a.length - 2], a[a.length - 1]];
+      cur.tmScale = Math.hypot(a[a.length - 6], a[a.length - 5]) || 1;
+    }
+    else if ((tok === "Td" || tok === "TD") && a.length >= 2 &&
+             cur && !cur.shown) {
+      /* BT 後文字矩陣歸零，Td 累計就是位置，可和重寫後的 TD 對應 */
+      var base = cur.tm || [0, 0];
+      cur.tm = [base[0] + a[a.length - 2], base[1] + a[a.length - 1]];
+    }
+    else if ((tok === "Tj" || tok === "TJ" || tok === "'" || tok === "\"") &&
+             cur && !cur.shown) {
+      cur.shown = true;
+      cur.ctm = state.ctm.slice();
+      if (cur.tr || all) blocks.push(cur);
+    }
+  }
+  return { blocks: blocks, state: state, unsafe: false };
+}
+function strokeBlockKey(b) {
+  if (!b.tm) return null;
+  return Math.round(b.tm[0] * 10) / 10 + "," + Math.round(b.tm[1] * 10) / 10 +
+         "," + Math.round((b.fontSize || 0) * 10) / 10;
+}
+/* redaction 前：記下原稿描邊區塊的線寬（依位置排隊對應）。 */
+function captureStrokeWidths(pageObj) {
+  var queues = {}, state = null;
+  var streams = contentStreams(pageObj);
+  for (var s = 0; s < streams.length; s++) {
+    var text;
+    try { text = streams[s].readStream().asString(); } catch (e) { continue; }
+    var r = scanStrokeBlocks(text, state);
+    if (r.unsafe) return null;
+    state = r.state;
+    r.blocks.forEach(function (b) {
+      var key = strokeBlockKey(b);
+      if (key) (queues[key] = queues[key] || []).push(b.w);
+    });
+  }
+  return queues;
+}
+/* redaction 後：描邊區塊若線寬被丟掉（w 為 null，描邊會用預設 1），
+   把原線寬補回 BT 之前；對不到原稿就用字級 1%（夾在 0.05–0.5）。 */
+function repairStrokeWidths(doc, pageObj, queues) {
+  var contents = pageObj.get("Contents");
+  var streams = contentStreams(pageObj), state = null;
+  streams.forEach(function (stream, idx) {
+    var text;
+    try { text = stream.readStream().asString(); } catch (e) { return; }
+    var r = scanStrokeBlocks(text, state);
+    if (r.unsafe) return;
+    state = r.state;
+    var inserts = [];
+    r.blocks.forEach(function (b) {
+      if (b.w != null) return;         // 線寬還在，不用補
+      var w = null, key = strokeBlockKey(b);
+      if (queues && key && queues[key] && queues[key].length)
+        w = queues[key].shift();
+      if (w == null)
+        w = Math.min(0.5, Math.max(0.05, (b.fontSize || 20) * 0.01));
+      inserts.push({ at: b.bt, text: " " + fmt(w) + " w " });
+    });
+    if (!inserts.length) return;
+    inserts.sort(function (x, y) { return y.at - x.at; });
+    inserts.forEach(function (ins) {
+      text = text.slice(0, ins.at) + ins.text + text.slice(ins.at);
+    });
+    if (stream.isIndirect()) stream.writeStream(text);
+    else if (contents.isArray()) contents.put(idx, doc.addStream(text, {}));
+    else pageObj.put("Contents", doc.addStream(text, {}));
+  });
+}
+
+/* ---------------- 修改文字的新字粗細比照原行 ----------------
+   新字用全字庫正楷體只填色（0 Tr）寫回時，比原稿細一截
+   （2026-12-15 使用者實測「修改文字後字體變細了一點」）：
+   一來原稿字型（標楷體）筆畫本來就比全字庫粗，
+   二來標籤那類原行還有假粗體描邊（2 Tr + 細線寬），新字沒跟上。
+   用使用者的 GIS 檔案量墨量：同字重寫，一般行只剩 86%，
+   假粗體標籤行只剩 77%。修法：新字也描邊，描邊寬 = 字級 × 比例，
+   比例 = 原行原本的描邊比例 + 基本補償（補字型本身的粗細差）；
+   原行有沒有描邊、線寬多少，掃內容流找位置最接近的那個區塊判斷。
+   基本補償量測校準：一般行約需 0.0075 才回到原墨量，
+   原行已有描邊時描邊本身就遮掉大半字型差，只需再補約 0.003，
+   所以補償隨原描邊比例遞減，寧可略細也不要變粗。
+   回傳比例；字級被手調或自動縮小時描邊跟著等比。 */
+function strokeRatio(origRatio) {
+  return origRatio + Math.max(0.0025, 0.0075 - 0.45 * origRatio);
+}
+/* 簽章／新增文字沒有原行可比照，直接用基本補償（原行無描邊的
+   比例），粗細接近原稿標楷體；日期時間填空不補，維持只填色。
+   預覽（SVG stroke-width）與存檔（2 Tr 線寬）都用這個比例
+   乘目前字級，兩邊一致，字級手調時等比縮放。 */
+var BASE_STROKE = strokeRatio(0);
+function lineStroke(page, info) {
+  var ratio = strokeRatio(0);
+  try {
+    var pageObj = page.getObject(), T = page.getTransform();
+    var streams = contentStreams(pageObj), state = null, best = null;
+    for (var s = 0; s < streams.length; s++) {
+      var text;
+      try { text = streams[s].readStream().asString(); } catch (e) { continue; }
+      var r = scanStrokeBlocks(text, state, true);
+      if (r.unsafe) return ratio;
+      state = r.state;
+      r.blocks.forEach(function (b) {
+        if (!b.tm) return;
+        /* 區塊原點：Tm 位移經 CTM 到 PDF 座標，再經頁面變換到
+           mupdf 座標，和 rowAt 給的 startX/baseline 同一個座標系 */
+        var ux = b.ctm[0] * b.tm[0] + b.ctm[2] * b.tm[1] + b.ctm[4];
+        var uy = b.ctm[1] * b.tm[0] + b.ctm[3] * b.tm[1] + b.ctm[5];
+        var x = T[0] * ux + T[2] * uy + T[4];
+        var y = T[1] * ux + T[3] * uy + T[5];
+        var dist = Math.hypot(x - info.startX, y - info.baseline);
+        if (dist > Math.max(8, info.size * 0.9)) return;
+        var effSize = (b.fontSize || 0) * b.tmScale *
+                      Math.hypot(b.ctm[0], b.ctm[1]);
+        if (effSize && (effSize < info.size * 0.65 ||
+                        effSize > info.size * 1.5)) return;
+        if (!best || dist < best.dist) best = { dist: dist, block: b };
+      });
+    }
+    if (best && (best.block.tr === 1 || best.block.tr === 2)) {
+      var b = best.block;
+      var wPage = b.w != null
+        ? b.w * Math.hypot(b.ctm[0], b.ctm[1])   /* 線寬換算到頁面單位 */
+        : info.size * 0.01;                     /* 沒設線寬：照表單慣例估 */
+      ratio = strokeRatio(Math.min(0.04, Math.max(0, wPage / info.size)));
+    }
+  } catch (e) { /* 判斷失敗就只用基本補償，新字照樣寫得出去 */ }
+  return ratio;
+}
+
+function writeMarks(doc, marks, loaded, sliceFor) {
+  var fontByFile = {}, missing = [];
+  loaded.forEach(function (item) {
+    item.ref = doc.addFont(item.font);
+    fontByFile[item.file] = item;
+  });
+
+  function charWidth(ch, size) {
+    var item = fontByFile[sliceFor(ch.codePointAt(0))];
+    if (!item) { missing.push(ch); return size; }
+    var gid = item.font.encodeCharacter(ch.codePointAt(0));
+    if (!gid) { missing.push(ch); return size; }
+    return item.font.advanceGlyph(gid) * size;
+  }
+  function textWidth(text, size) {
+    var w = 0;
+    Array.from(text || "").forEach(function (ch) { w += charWidth(ch, size); });
+    return w;
+  }
+  function startAt(total, anchorX, align) {
+    if (align === "left") return anchorX;
+    return align === "center" ? anchorX - total / 2 : anchorX - total;
+  }
+
+  var byPage = {};
+  marks.forEach(function (m) { (byPage[m.page] = byPage[m.page] || []).push(m); });
+
+  Object.keys(byPage).forEach(function (piStr) {
+    var pi = Number(piStr), pageMarks = byPage[pi];
+    var page = doc.loadPage(pi);
+    var bounds = page.getBounds();
+    var pw = bounds[2] - bounds[0], ph = bounds[3] - bounds[1];
+
+    var anyRedact = false;
+    pageMarks.forEach(function (m) {
+      if (!m.redactRect) return;
+      var annot = page.createAnnotation("Redact");
+      annot.setRect(m.redactRect);
+      annot.update();
+      anyRedact = true;
+    });
+    if (anyRedact) {
+      /* 先記原稿描邊線寬，redaction 重寫會丟掉 w，之後補回，
+         同頁沒改到的假粗體標籤才不會變粗（見 repairStrokeWidths） */
+      var strokeQueues = captureStrokeWidths(page.getObject());
+      page.applyRedactions(false, 0, 0, 0);
+      repairStrokeWidths(doc, page.getObject(), strokeQueues);
+    }
+
+    /* 展開成文字段：{x,y(基線,絕對座標),size,text} */
+    var runs = [];
+    pageMarks.forEach(function (m) {
+      var px = bounds[0] + m.x * pw, py = bounds[1] + m.y * ph;
+      var name = (m.name || "").trim(), dated = (m.dateText || "").trim();
+      if (m.layout === "inline") {
+        var wn = textWidth(m.name || "", m.nameSize);
+        var total = wn + textWidth(m.dateText || "", m.dateSize);
+        var x0 = startAt(total, px, m.align);
+        /* 簽章姓名與日期同排，兩段都帶基本補償描邊（見 BASE_STROKE） */
+        if (name) runs.push({ x: x0, y: py, size: m.nameSize, text: m.name,
+                              stroke: m.stroke || 0 });
+        if (dated) runs.push({ x: x0 + wn, y: py, size: m.dateSize,
+                               text: m.dateText, stroke: m.stroke || 0 });
+      } else {
+        /* 修改文字照原間距流動排版（見 slotPositions）：空白寬度
+           保留不壓掉，加刪字後段跟著移動，沒改的位置不跑掉。
+           slotXs 是相對頁面 bounds 左緣的原 x；字級被手調／自動
+           縮小時，位置以錨點（左對齊=行首、置中=行中心）等比縮放。
+           整行重寫對不上原字時 slotPositions 回 null，退回整行重排。 */
+        var slotPos = null;
+        if (name && m.slotXs && m.origText) {
+          var scale = m.nameSize / (m.origSize || m.nameSize);
+          var xsAbs = m.slotXs.map(function (v) {
+            return px + (bounds[0] + v - px) * scale;
+          });
+          slotPos = slotPositions(m.origText, xsAbs, m.name,
+            Array.from(m.name).map(function (ch) {
+              return charWidth(ch, m.nameSize);
+            }), m.align);
+        }
+        if (slotPos) {
+          Array.from(m.name).forEach(function (ch, ci) {
+            if (ch.trim()) runs.push({
+              x: slotPos[ci], y: py, size: m.nameSize, text: ch,
+              stroke: m.stroke || 0 });
+          });
+        } else if (name) runs.push({
+          x: startAt(textWidth(m.name, m.nameSize), px, m.align),
+          y: py, size: m.nameSize, text: m.name,
+          /* 修改文字的新字描邊比照原行（見 lineStroke），
+             簽章／新增文字帶基本補償（見 BASE_STROKE）；
+             日期時間填空沒有 stroke，維持只填色 */
+          stroke: m.stroke || 0 });
+        if (dated) runs.push({
+          x: startAt(textWidth(m.dateText, m.dateSize), px, m.align),
+          y: py + m.dateSize + m.gap, size: m.dateSize, text: m.dateText,
+          stroke: m.stroke || 0 });
+      }
+    });
+    if (!runs.length) { page.destroy(); return; }
+
+    var obj = page.getObject();
+    var resources = obj.get("Resources");
+    if (!resources.isDictionary()) {
+      var inherited = obj.getInheritable("Resources");
+      resources = obj.put("Resources", doc.newDictionary());
+      if (inherited.isDictionary())
+        inherited.forEach(function (v, k) { resources.put(k, v); });
+    }
+    var fonts = resources.get("Font");
+    if (!fonts.isDictionary())
+      fonts = resources.put("Font", doc.newDictionary());
+    var existingNames = {};
+    fonts.forEach(function (v, k) { existingNames[k] = true; });
+    loaded.forEach(function (item, idx) {
+      var name = "FkaiSign" + idx, suffix = 0;
+      while (existingNames[name]) name = "FkaiSign" + idx + "_" + (++suffix);
+      item.name = name;
+      fonts.put(name, item.ref);
+    });
+
+    var inv = invertMat(finalCTM(obj));
+    var L = invertMat(page.getTransform());  // mupdf 座標 -> PDF 座標
+    function toPDF(x, y) {
+      return [L[0] * x + L[2] * y + L[4], L[1] * x + L[3] * y + L[5]];
+    }
+
+    /* 新串流接在原內容之後，會繼承原稿結尾的圖形/文字狀態：
+       原稿若留下 2 Tr 假粗體（或 Tc/Tw/Tz/Ts），新字會跟著變粗/變形，
+       所以全部明確重置回正常黑字。 */
+    var content = "q " + inv.map(fmt).join(" ") + " cm\n" +
+                  "0 0 0 rg 0 0 0 RG 1 w [] 0 d 0 J 0 j 10 M\n" +
+                  "BT 0 Tr 0 Tc 0 Tw 100 Tz 0 Ts\n";
+    /* 描邊寬是頁面單位；新串流先套了 invCTM，線寬要除以它的縮放，
+       畫出來才會是預期的寬度 */
+    var invScale = Math.hypot(inv[0], inv[1]) || 1;
+    runs.forEach(function (run) {
+      content += run.stroke > 0
+        ? fmt(run.stroke * run.size / invScale) + " w 2 Tr\n"
+        : "0 Tr\n";
+      var chars = Array.from(run.text), x = run.x, i = 0;
+      while (i < chars.length) {
+        var file = sliceFor(chars[i].codePointAt(0));
+        var item = file ? fontByFile[file] : null;
+        var hex = "", runW = 0;
+        while (i < chars.length &&
+               sliceFor(chars[i].codePointAt(0)) === file) {
+          var ch = chars[i];
+          if (item) {
+            var gid = item.font.encodeCharacter(ch.codePointAt(0));
+            hex += (gid || 0).toString(16).padStart(4, "0");
+            runW += (gid ? item.font.advanceGlyph(gid) : 1) * run.size;
+          } else {
+            hex += "0000"; runW += run.size;
+          }
+          i++;
+        }
+        if (item && hex) {
+          var pos = toPDF(x, run.y);
+          var tm = [L[0], L[1], -L[2], -L[3], pos[0], pos[1]];
+          content += "/" + item.name + " " + fmt(run.size) + " Tf " +
+                     tm.map(fmt).join(" ") + " Tm <" + hex + "> Tj\n";
+        }
+        x += runW;
+      }
+    });
+    content += "ET\nQ\n";
+
+    var streamRef = doc.addStream(content, {});
+    var contents = obj.get("Contents");
+    if (contents.isArray()) contents.push(streamRef);
+    else if (contents.isNull()) obj.put("Contents", streamRef);
+    else {
+      var arr = doc.newArray();
+      arr.push(contents); arr.push(streamRef);
+      obj.put("Contents", arr);
+    }
+    page.destroy();
+  });
+
+  return missing;
+}
+
+var api = {
+  FF_RULES: FF_RULES,
+  norm: norm,
+  pageRows: pageRows, scanPage: scanPage,
+  pageLines: pageLines, rowAt: rowAt, lineStroke: lineStroke,
+  baseStroke: BASE_STROKE,
+  slotPositions: slotPositions,
+  renderSlotValue: renderSlotValue, rocShort: rocShort,
+  writeMarks: writeMarks
+};
+if (typeof window !== "undefined") window.__pdfsignCore = api;
+if (typeof module !== "undefined" && module.exports) module.exports = api;
+})();
+
+</script>
+<script>
+/* 簽章工具介面（pdfsign.py 前端 + formfill.py 前端的移植）
+   後端全部搬進瀏覽器：mupdf.js 開檔、渲染、掃描、寫入；PDF 不上傳。
+   模式有四個：簽章、新增文字、日期時間、修改文字（最右邊）。 */
+(function () {
+"use strict";
+var $ = function (s) { return document.querySelector(s); };
+var core = window.__pdfsignCore;
+/* 開啟新檔直接取代目前這份（finishOpen 處理），不整頁重新載入：
+   引擎、字型快取、姓名／文字記錄都保留。 */
+
+var state = {
+  doc: null, bytes: null, fileName: "", password: "",
+  pages: [], marks: [], sel: -1, dragging: false,
+  mode: null,               // 'namedate'|'text'|'edit'|'formfill'|null
+  userName: "", short: core.rocShort(new Date()),
+  textVal: "無關",
+  /* 本次開啟期間記住的簽章姓名／新增文字：只在打字、蓋章時更新，
+     選取舊標記只改面板欄位、不動這裡；換一份、開新檔時帶回欄位。
+     頁面不重開就一直在，不靠 localStorage（嵌入環境會清掉它）。
+     nameDirty/textDirty 表示欄位打了還沒記進清單，flushInputs 補記。 */
+  memName: "", memText: "無關", nameDirty: false, textDirty: false,
+  textHist: [], nameHist: [],
+  tpl: { name: "", dateText: "", nameSize: 24, dateSize: 12,
+         gap: 6, align: "center", layout: "inline", showDate: true }
+};
+state.tpl.dateText = state.short;
+/* 修改文字的草稿：點一行先開草稿預覽，按「確定」而且真的有改
+   （內容或字級和原文不同）才寫進 state.marks 記錄；沒按確定就
+   切模式／點別行／取消，草稿直接丟掉、不記錄。
+   idx 是草稿對應的已記錄標記索引，-1 表示還沒記錄的新修改。 */
+var editDraft = null;
+
+function toast(msg, ms) {
+  clearTimeout(toast._h);
+  var old = document.querySelector(".toast");
+  if (old) old.remove();
+  var el = document.createElement("div");
+  el.className = "toast";
+  el.setAttribute("role", "status");
+  el.textContent = msg;
+  document.body.appendChild(el);
+  toast._h = setTimeout(function () { el.remove(); }, ms || 2600);
+}
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+/* ================= 引擎載入（CDN 版） =================
+   引擎與字型都走 CDN，本機只剩這一個 index.html，雙擊開啟即可
+   （需要網路）。不用 dynamic import()：file:// 頁面跨站載入模組
+   會受模組 CORS／MIME 限制且無法顯示進度；改用 fetch 從 CDN
+   抓引擎 JS（mupdf.js＋mupdf-wasm.js）與 wasm（CDN 回
+   access-control-allow-origin: *，file:// 下 fetch https 可行），
+   在頁面內做與上游相同的機械轉換後啟動：拿掉 import/export、
+   import.meta.url 換成 CDN 網址、wasm bytes 直接交給引擎。
+   三鏡像依序備援，wasm 下載顯示百分比。 */
+var WASM_SIZE = 10416688;
+var ENGINE_MIRRORS = [
+  { label: "jsDelivr", base: "https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/" },
+  { label: "fastly", base: "https://fastly.jsdelivr.net/npm/mupdf@1.28.6/dist/" },
+  { label: "unpkg", base: "https://unpkg.com/mupdf@1.28.6/dist/" }
+];
+/* CDN 版：全字庫正楷體 TW-Kai 字型分片不打包在本機，改從 CDN 載入
+   （需要網路）。預覽靠頁首 <link> 的 tw-kai.css（unicode-range
+   WOFF2 分片，瀏覽器只抓用到的字）；匯出時抓同一份 CSS 解析分片
+   索引，再抓用到的 woff2 分片、用 wawoff2（同樣走 CDN）解回 TTF
+   嵌入 PDF。版本釘死，鏡像依序備援。 */
+var KAI_MIRRORS = [
+  "https://cdn.jsdelivr.net/npm/@ivanagyro/tw-kai@20260805.1.0/",
+  "https://fastly.jsdelivr.net/npm/@ivanagyro/tw-kai@20260805.1.0/",
+  "https://unpkg.com/@ivanagyro/tw-kai@20260805.1.0/"
+];
+var WAWOFF2_MIRRORS = [
+  "https://cdn.jsdelivr.net/npm/wawoff2@2.0.1/build/decompress_binding.js",
+  "https://fastly.jsdelivr.net/npm/wawoff2@2.0.1/build/decompress_binding.js",
+  "https://unpkg.com/wawoff2@2.0.1/build/decompress_binding.js"
+];
+var mupdf = null;
+function withStallTimeout(promise, ms, ctrl, message) {
+  return new Promise(function (resolve, reject) {
+    var t = setTimeout(function () {
+      if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+      reject(new Error(message));
+    }, ms);
+    promise.then(function (v) { clearTimeout(t); resolve(v); },
+                 function (e) { clearTimeout(t); reject(e); });
+  });
+}
+function gunzipBytes(bytes) {
+  var ds = new DecompressionStream("gzip");
+  var body = new Response(bytes).body;
+  return new Response(body.pipeThrough(ds)).arrayBuffer()
+    .then(function (buf) { return new Uint8Array(buf); });
+}
+function fetchWasm(src, report) {
+  var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  var handle = { src: src, fraction: 0, received: 0,
+    abort: function () { if (ctrl) { try { ctrl.abort(); } catch (e) {} } } };
+  handle.promise = (async function () {
+    var resp = await withStallTimeout(
+      fetch(src.url, { signal: ctrl ? ctrl.signal : undefined, cache: "default" }),
+      20000, ctrl, "連線逾時（20 秒沒有回應）");
+    if (!resp.ok) throw new Error("回應 " + resp.status);
+    var chunks = [], received = 0;
+    if (resp.body && resp.body.getReader) {
+      var reader = resp.body.getReader();
+      for (;;) {
+        var r = await withStallTimeout(reader.read(), 30000, ctrl,
+          "連線停滯超過 30 秒");
+        if (r.done) break;
+        chunks.push(r.value); received += r.value.length;
+        handle.received = received;
+        var expected = src.expected;
+        if (received > expected) expected = WASM_SIZE;
+        handle.fraction = Math.min(received / expected, 0.99);
+        report(src.label, handle.fraction, received, expected);
+      }
+    } else {
+      var buf = await withStallTimeout(resp.arrayBuffer(), 120000, ctrl,
+        "下載逾時（120 秒）");
+      chunks = [new Uint8Array(buf)]; received = buf.byteLength;
+      handle.received = received; handle.fraction = 0.99;
+      report(src.label, 0.99, received, src.expected);
+    }
+    var out = new Uint8Array(received), off = 0;
+    chunks.forEach(function (c) { out.set(c, off); off += c.length; });
+    if (out.length > 2 && out[0] === 0x1f && out[1] === 0x8b)
+      out = await gunzipBytes(out);
+    if (out.length !== WASM_SIZE || out[0] !== 0 || out[1] !== 0x61 ||
+        out[2] !== 0x73 || out[3] !== 0x6d)
+      throw new Error("下載內容不完整（" + out.length + " bytes）");
+    handle.fraction = 1; report(src.label, 1, received, received);
+    return out;
+  })();
+  return handle;
+}
+async function fetchEngineText(url) {
+  var resp = await withStallTimeout(fetch(url, { cache: "default" }),
+    30000, null, "連線逾時（30 秒沒有回應）");
+  if (!resp.ok) throw new Error("回應 " + resp.status + "（" + url + "）");
+  return resp.text();
+}
+/* 把上游 ES module 引擎程式轉成可在頁面內直接執行的函式：
+   只做機械轉換，不改邏輯。 */
+function evalWasmFactory(code, base) {
+  code = code.replace(
+    'if(m){const{createRequire:_}=await(import("module"));var o=_(import.meta.url)}', "");
+  code = code.split("import.meta.url").join(JSON.stringify(base + "mupdf-wasm.js"));
+  code = code.replace(/export default _;?\s*$/, "return _;");
+  if (code.indexOf("return _;") < 0) throw new Error("引擎程式格式異常（mupdf-wasm.js）");
+  return new Function("return (async function(){\n" + code + "\n})();")();
+}
+function evalMupdf(code, factory, wasmBinary) {
+  code = code.replace(/import libmupdf_wasm from ".\/mupdf-wasm\.js";/, "");
+  code = code.replace(/var node_fs = null;\nif \(typeof process[^\n]*\n\s*node_fs = await import\("node:fs"\);/, "");
+  code = code.replace('await libmupdf_wasm(globalThis["$libmupdf_wasm_Module"])',
+                      "await libmupdf_wasm({ wasmBinary: wasmBinary })");
+  code = code.replace("export default {", "return {");
+  code = code.replace(/^export /gm, "");
+  if (code.indexOf("return {") < 0) throw new Error("引擎程式格式異常（mupdf.js）");
+  return new Function("libmupdf_wasm", "wasmBinary",
+    "return (async function(){\n" + code + "\n})();")(factory, wasmBinary);
+}
+async function initMupdfFromCdn(report) {
+  var errors = [];
+  for (var i = 0; i < ENGINE_MIRRORS.length; i++) {
+    var mir = ENGINE_MIRRORS[i];
+    try {
+      var wasm = await fetchWasm(
+        { label: mir.label, url: mir.base + "mupdf-wasm.wasm", expected: WASM_SIZE },
+        report).promise;
+      var texts = await Promise.all([
+        fetchEngineText(mir.base + "mupdf-wasm.js"),
+        fetchEngineText(mir.base + "mupdf.js")]);
+      var factory = await evalWasmFactory(texts[0], mir.base);
+      return await evalMupdf(texts[1], factory, wasm);
+    } catch (e) {
+      errors.push(mir.label + "：" + (e && e.message || e));
+    }
+  }
+  throw new Error(errors.join("；"));
+}
+var engineLoading = null, cachedEngine = null;
+function loadEngine() {
+  if (engineLoading) return engineLoading;
+  var started = Date.now();
+  var cur = { label: "", fraction: 0, received: 0, total: 0 }, phase = "download";
+  $("#engineBox").hidden = false;
+  $("#engineRetry").hidden = true;
+  $("#engineProgress").hidden = false;
+  $("#engineProgressBar").style.width = "0%";
+  function mb(n) { return (n / 1048576).toFixed(1); }
+  function render() {
+    var sec = Math.round((Date.now() - started) / 1000);
+    var pct = Math.round(cur.fraction * 100);
+    $("#engineProgressBar").style.width = pct + "%";
+    if (phase === "download") {
+      $("#engineStatus").textContent =
+        "正在從 CDN 下載 mupdf.js 引擎… " +
+        pct + "%" +
+        (cur.label ? "（來源：" + cur.label + "，" : "（") +
+        (cur.total ? mb(cur.received) + " / " + mb(cur.total) + " MB，" : "") +
+        "已等待 " + sec + " 秒）";
+    } else {
+      $("#engineStatus").textContent =
+        "引擎下載完成，正在啟動…（已等待 " + sec + " 秒）";
+    }
+  }
+  render();
+  var ticker = setInterval(render, 500);
+  engineLoading = (async function () {
+    if (cachedEngine) return cachedEngine;
+    var m = await withStallTimeout(initMupdfFromCdn(
+      function (label, fraction, received, total) {
+        cur = { label: label, fraction: fraction, received: received, total: total };
+        if (fraction >= 1) { phase = "start"; render(); }
+      }), 300000, null, "引擎下載逾時（5 分鐘），請檢查網路後重試");
+    cachedEngine = m;
+    return m;
+  })().then(function (m) {
+    clearInterval(ticker); engineLoading = null;
+    mupdf = m;
+    $("#engineProgress").hidden = true;
+    $("#engineStatus").textContent = "引擎已就緒。";
+    /* 已開檔就收起引擎盒，右邊整欄留給編輯；未開檔先留著看就緒 */
+    if (state.doc) $("#engineBox").hidden = true;
+    return m;
+  }).catch(function (e) {
+    clearInterval(ticker); engineLoading = null;
+    $("#engineBox").hidden = false;
+    $("#engineProgress").hidden = true;
+    $("#engineStatus").innerHTML =
+      '<span class="err">引擎載入失敗：' +
+      String(e && e.message || e).replace(/</g, "&lt;") + "</span>";
+    $("#engineRetry").hidden = false;
+    throw e;
+  });
+  return engineLoading;
+}
+var engineReady = loadEngine();
+engineReady.catch(function () {});
+$("#engineRetry").addEventListener("click", function () {
+  engineReady = loadEngine();
+  engineReady.catch(function () {});
+});
+
+/* ================= 輸入記錄（姓名、文字） =================
+   記憶以本次開啟期間為準：姓名、姓名清單、文字記錄都放在
+   state 裡，換一份、下載、切換模式都不清掉，開下一份自動帶回。
+   localStorage 只是順手多存一份（一般瀏覽器重開還在；嵌入
+   環境會清掉，所以不能只靠它）。
+   清單記錄時機：放上新標記、欄位輸入完離開（change），以及
+   換一份／下載／切換模式／開新檔前把欄位現值補記進去
+   （flushInputs），免得還沒離開欄位就被清掉。
+   「上次的姓名」另外存一份、打字當下就存。 */
+var HIST_MAX = 10;
+var HIST_CONFIGS = [
+  { store: "textHist", key: "pdfsign.textHistory.v1", box: "#pTextHist", input: "#pText" },
+  { store: "nameHist", key: "pdfsign.nameHistory.v1", box: "#pNameHist", input: "#pName" }
+];
+function loadHist(key) {
+  try {
+    var a = JSON.parse(localStorage.getItem(key) || "[]");
+    if (!Array.isArray(a)) return [];
+    var seen = {}, out = [];
+    a.forEach(function (t) {
+      if (typeof t === "string" && t.trim() && !seen[t]) { seen[t] = 1; out.push(t); }
+    });
+    return out.slice(0, HIST_MAX);
+  } catch (e) { return []; }
+}
+function saveHist(cfg) {
+  try { localStorage.setItem(cfg.key, JSON.stringify(state[cfg.store])); }
+  catch (e) {}
+}
+HIST_CONFIGS.forEach(function (cfg) { state[cfg.store] = loadHist(cfg.key); });
+/* 上次的姓名：和清單分開存。回傳 null 表示從沒存過（舊版只有
+   清單），這時改用清單第一筆；存過空字串表示使用者自己清空，
+   重新開啟就保持空白，不從清單撈回來。 */
+var LAST_NAME_KEY = "pdfsign.lastName.v1";
+function loadLastName() {
+  try {
+    var v = localStorage.getItem(LAST_NAME_KEY);
+    return (typeof v === "string") ? v : null;
+  } catch (e) { return null; }
+}
+function saveLastName(v) {
+  try { localStorage.setItem(LAST_NAME_KEY, v || ""); } catch (e) {}
+}
+(function restoreName() {
+  var last = loadLastName();
+  var name = (last !== null) ? last : (state.nameHist[0] || "");
+  state.userName = state.tpl.name = state.memName = name;
+  $("#pName").value = name;
+})();
+function histCfg(inputSel) {
+  return HIST_CONFIGS.filter(function (c) { return c.input === inputSel; })[0];
+}
+function rememberVal(inputSel, t) {
+  var cfg = histCfg(inputSel);
+  t = (t || "").trim();
+  if (!cfg || !t) return;
+  if (inputSel === "#pName") state.nameDirty = false;
+  if (inputSel === "#pText") state.textDirty = false;
+  state[cfg.store] = [t].concat(
+    state[cfg.store].filter(function (x) { return x !== t; })).slice(0, HIST_MAX);
+  saveHist(cfg); renderHist();
+  if (inputSel === "#pName") saveLastName(t);
+}
+function forgetVal(inputSel, t) {
+  var cfg = histCfg(inputSel);
+  if (!cfg) return;
+  state[cfg.store] = state[cfg.store].filter(function (x) { return x !== t; });
+  saveHist(cfg); renderHist();
+  /* 從清單刪掉的若正是記住的那個、且欄位裡也不是它，一併忘掉，
+     免得換一份／重新開啟又自己冒出來。 */
+  if (inputSel === "#pName" && $("#pName").value.trim() !== t) {
+    if (state.memName.trim() === t) state.memName = "";
+    if (loadLastName() === t) saveLastName("");
+  }
+  if (inputSel === "#pText" && $("#pText").value.trim() !== t &&
+      state.memText.trim() === t) state.memText = "";
+}
+/* 換一份／下載／切換模式／開新檔前，先把還沒記進清單的欄位
+   現值補記。欄位和 state 不一致（例如輸入法組字還沒送出
+   input）就先補送一次 input，讓既有邏輯接手更新記憶。
+   只補記打過還沒記的（dirty），沒打過的預設文字、剛從清單
+   刪掉的，都不會被塞回清單。 */
+function flushInputs() {
+  var nameEl = $("#pName"), textEl = $("#pText");
+  if (nameEl.value !== state.userName)
+    nameEl.dispatchEvent(new Event("input", { bubbles: true }));
+  if (textEl.value !== state.textVal)
+    textEl.dispatchEvent(new Event("input", { bubbles: true }));
+  if (state.nameDirty) rememberVal("#pName", nameEl.value);
+  if (state.textDirty) rememberVal("#pText", textEl.value);
+}
+function useVal(inputSel, t) {
+  var el = $(inputSel);
+  el.value = t;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function renderHist() {
+  HIST_CONFIGS.forEach(function (cfg) {
+    var box = $(cfg.box);
+    box.innerHTML = "";
+    state[cfg.store].forEach(function (t) {
+      var chip = document.createElement("span");
+      chip.className = "chip";
+      var use = document.createElement("button");
+      use.type = "button"; use.className = "chip-t";
+      use.textContent = t; use.title = t;
+      use.onclick = function () { useVal(cfg.input, t); };
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "chip-x";
+      del.textContent = "×"; del.title = "從記錄移除";
+      del.setAttribute("aria-label", "從記錄移除 " + t);
+      del.onclick = function () { forgetVal(cfg.input, t); };
+      chip.appendChild(use); chip.appendChild(del);
+      box.appendChild(chip);
+    });
+  });
+}
+renderHist();
+HIST_CONFIGS.forEach(function (cfg) {
+  $(cfg.input).addEventListener("change", function (e) {
+    rememberVal(cfg.input, e.target.value);
+  });
+});
+/* 關頁／切到背景前再存一次欄位現值，涵蓋輸入法組字未觸發
+   input 就離開的情況。 */
+window.addEventListener("pagehide", function () {
+  saveLastName($("#pName").value);
+});
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "hidden")
+    saveLastName($("#pName").value);
+});
+
+/* ================= 模式切換 ================= */
+function updateModeHint() {
+  if (!state.doc) {
+    $("#modeHint").textContent =
+      "尚未開啟 PDF：可先填好，再按上方「開啟 PDF」。";
+    return;
+  }
+  var hint = { namedate: "點 PDF 蓋上簽章。", text: "點 PDF 放上新增文字。",
+               edit: "點 PDF 上的一行文字進行修改。",
+               formfill: "點標示的「異常排除時間」行填入日期時間。" };
+  $("#modeHint").textContent =
+    state.mode ? hint[state.mode] : "先選模式，再點 PDF 上的位置。";
+}
+function setMode(mode, silent) {
+  /* 切換模式前先補記欄位現值，姓名／文字記錄不要被切掉 */
+  flushInputs();
+  var next = (state.mode === mode) ? null : mode;
+  state.mode = next;
+  /* 離開修改文字模式 = 沒按確定，草稿不記錄 */
+  if (next !== "edit") discardEditDraft(true);
+  $("#modeBar").querySelectorAll("button").forEach(function (b) {
+    b.setAttribute("aria-pressed", String(b.dataset.mode === next));
+  });
+  if (next === "formfill") ffActivate();
+  else ffDeactivate();
+  $("#stage").classList.toggle("edit-mode", next === "edit");
+  if (next !== "edit")
+    document.querySelectorAll(".edit-hover").forEach(function (n) {
+      n.remove();
+    });
+  updateModeHint();
+  void silent; /* 提示已顯示在模式列旁，不再跳 toast 擋頁面 */
+  syncInputs();
+  renderPreview();
+}
+$("#modeBar").querySelectorAll("button").forEach(function (b) {
+  b.onclick = function () { setMode(b.dataset.mode); };
+});
+
+/* ================= 蓋章預覽 ================= */
+function syncInputs() {
+  $("#pName").value = state.userName || "";
+  $("#pDate").value = state.short || state.tpl.dateText || "";
+  $("#pText").value = state.textVal || "";
+}
+function selMark(mode) {
+  var m = state.marks[state.sel];
+  return (m && m.markMode === mode) ? m : null;
+}
+function selPlain() {
+  var m = state.marks[state.sel];
+  return (m && !m.markMode) ? m : null;
+}
+function dateOf(m) { return m.showDate === false ? "" : (m.dateText || ""); }
+function setNum(sel, v) {
+  var el = $(sel);
+  if (document.activeElement !== el) el.value = v;
+}
+function renderPreview() {
+  var mode = state.mode;
+  var plainSel = (mode === "formfill") ? selPlain() : null;
+  var show = (mode === "namedate" || mode === "text" ||
+              mode === "edit" || !!plainSel);
+  $("#stampPreview").classList.toggle("active", show);
+  if (!show) return;
+  $("#previewInputNamedate").style.display = (mode === "namedate") ? "" : "none";
+  $("#previewInputText").style.display = (mode === "text") ? "" : "none";
+  $("#previewInputEdit").style.display = (mode === "edit") ? "" : "none";
+  $("#previewInputPlain").style.display = plainSel ? "" : "none";
+
+  if (plainSel) {
+    $("#stampLabel").textContent =
+      "編輯選取的填入內容（第 " + (plainSel.page + 1) + " 頁）";
+    $("#del").disabled = false;
+    $("#del").textContent = "刪除這一格";
+    if (document.activeElement !== $("#pPlainVal"))
+      $("#pPlainVal").value = plainSel.name || "";
+    return;
+  }
+
+  if (mode === "edit") {
+    /* 面板編輯的是草稿；按「確定」且有修改才記錄進清單 */
+    var em = editDraft ? editDraft.mark : null;
+    $("#stampLabel").textContent = em
+      ? "修改整行（第 " + (em.page + 1) + " 頁）"
+      : "點 PDF 上的一行文字";
+    $("#del").disabled = !(editDraft && editDraft.idx >= 0);
+    $("#del").textContent = "取消這處修改";
+    $("#pEdit").disabled = !em;
+    $("#pES").disabled = !em;
+    $("#pEditOk").disabled = !em;
+    $("#pEditCancel").disabled = !em;
+    /* 有真的改動時「確定」才亮起來，沒改按確定不會記錄 */
+    $("#pEditOk").classList.toggle("primary", !!em && editChanged(em));
+    if (!em) { $("#pEdit").value = ""; $("#pES").value = ""; }
+    else {
+      if (document.activeElement !== $("#pEdit"))
+        $("#pEdit").value = em.name || "";
+      setNum("#pES", em.baseSize);
+    }
+    $("#pEditOrig").textContent = em
+      ? "原文：" + em.origText + "（字級自動判斷 " + em.origSize +
+        " pt；加刪字後段跟著移動，原稿空白間距保留，清空就是刪除整行；" +
+        "按「確定」且有修改才會記錄）"
+      : "";
+    return;
+  }
+
+  var editing = selMark(mode);
+  $("#stampLabel").textContent = editing
+    ? "編輯選取的" + (mode === "text" ? "新增文字" : "簽章") +
+      "（第 " + (editing.page + 1) + " 頁）"
+    : "預覽（點 PDF 決定位置）";
+  $("#del").disabled = !editing;
+  $("#del").textContent = mode === "text" ? "刪除這個新增文字" : "刪除這個簽章";
+
+  var src = state.tpl;
+  var showDate = src.showDate !== false;
+  if (mode === "namedate") {
+    setNum("#pNS", src.nameSize);
+    setNum("#pDS", src.dateSize);
+    $("#pUseDate").checked = showDate;
+    $("#pDate").disabled = !showDate;
+    $("#pDS").disabled = !showDate;
+    $("#segLayout").querySelectorAll("button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.layout === src.layout));
+    });
+  } else {
+    setNum("#pTS", src.nameSize);
+  }
+}
+
+$("#pName").addEventListener("input", function (e) {
+  var v = e.target.value;
+  state.userName = state.tpl.name = state.memName = v;
+  state.nameDirty = true;
+  /* 打字當下就記住，沒蓋章、沒離開欄位就關頁，下次開啟也帶得回來。
+     清單仍等 change／蓋章才記，半截姓名不進清單。 */
+  saveLastName(v);
+  var m = selMark("namedate");
+  if (m) { m.name = v; drawMarks(); renderList(); }
+  renderPreview();
+});
+$("#pDate").addEventListener("input", function (e) {
+  var v = e.target.value;
+  state.short = state.tpl.dateText = v;
+  var m = selMark("namedate");
+  if (m) { m.dateText = v; drawMarks(); renderList(); }
+  renderPreview();
+});
+$("#pText").addEventListener("input", function (e) {
+  var v = e.target.value;
+  state.textVal = state.memText = v;
+  state.textDirty = true;
+  var m = selMark("text");
+  if (m) { m.name = v; drawMarks(); renderList(); }
+  renderPreview();
+});
+/* 修改文字像一般打字：加字後段右移、刪字左補，字級不自動縮小；
+   只有整行流動排完會超出頁面左右緣，才等比縮到塞進頁面。
+   整行重寫（對不上原字、退回整行重排）維持舊行為：
+   新字比原行寬就自動縮小，塞回原行寬內。 */
+function editFit(m) {
+  if (!m || m.markMode !== "edit") return;
+  if (!m.name) { m.nameSize = m.baseSize; return; }
+  m.nameSize = m.baseSize;
+  var pg = state.pages[m.page];
+  var slotted = pg ? editSlotPos(m, m.x * pg.width) : null;
+  if (slotted) {
+    var start = Math.min.apply(null, slotted.pos), end = 0;
+    slotted.pos.forEach(function (p, ci) {
+      end = Math.max(end, p + slotted.widths[ci]);
+    });
+    var anchorX = m.x * pg.width, s = 1;
+    if (end > pg.width && end > anchorX)
+      s = Math.min(s, (pg.width - anchorX) / (end - anchorX));
+    if (start < 0 && start < anchorX)
+      s = Math.min(s, anchorX / (anchorX - start));
+    if (s < 1)
+      m.nameSize = Math.max(4, Math.round(m.baseSize * s * 10) / 10);
+    return;
+  }
+  var w = measureKai(m.name, m.baseSize);
+  m.nameSize = (w > m.origWidth)
+    ? Math.max(4, Math.round(m.baseSize * m.origWidth / w * 10) / 10)
+    : m.baseSize;
+}
+$("#pEdit").addEventListener("input", function (e) {
+  var m = editDraft ? editDraft.mark : null;
+  if (!m) return;
+  var v = e.target.value.replace(/[\r\n]+/g, " ");
+  if (v !== e.target.value) e.target.value = v;
+  m.name = v;
+  editFit(m);
+  drawMarks(); renderList();
+});
+$("#pEdit").addEventListener("keydown", function (e) {
+  /* Enter 就是按「確定」：有修改才記錄 */
+  if (e.key === "Enter") { e.preventDefault(); confirmEdit(); }
+});
+$("#pEditOk").addEventListener("click", confirmEdit);
+$("#pEditCancel").addEventListener("click", cancelEdit);
+(function () {
+  var el = $("#pES");
+  el.addEventListener("input", function () {
+    var m = editDraft ? editDraft.mark : null, v = parseFloat(el.value);
+    if (!m || !isFinite(v) || v < 6 || v > 72) return;
+    m.baseSize = v; editFit(m); drawMarks(); renderList();
+  });
+  el.addEventListener("change", function () {
+    var m = editDraft ? editDraft.mark : null;
+    if (!m) return;
+    var v = parseFloat(el.value);
+    v = isFinite(v) ? clamp(Math.round(v * 2) / 2, 6, 72) : m.baseSize;
+    el.value = v;
+    m.baseSize = v; editFit(m); drawMarks(); renderList();
+  });
+})();
+$("#pPlainVal").addEventListener("input", function (e) {
+  var m = selPlain();
+  if (!m) return;
+  m.name = e.target.value;
+  drawMarks(); renderList();
+});
+
+function bindSize(sel, get, apply) {
+  var el = $(sel);
+  var min = +el.min, max = +el.max;
+  function read() {
+    var v = parseFloat(el.value);
+    return isFinite(v) ? Math.round(v) : null;
+  }
+  el.addEventListener("input", function () {
+    var v = read();
+    if (v !== null && v >= min && v <= max) apply(v);
+  });
+  el.addEventListener("change", function () {
+    var v = read();
+    var c = Math.min(max, Math.max(min, v === null ? get() : v));
+    el.value = c;
+    apply(c);
+  });
+}
+bindSize("#pNS", function () { return state.tpl.nameSize; }, function (v) {
+  state.tpl.nameSize = v;
+  var m = state.marks[state.sel];
+  if (m && m.markMode === "namedate") { m.nameSize = v; syncTpl(m); drawMarks(); renderList(); }
+  renderPreview();
+});
+bindSize("#pDS", function () { return state.tpl.dateSize; }, function (v) {
+  state.tpl.dateSize = v;
+  var m = state.marks[state.sel];
+  if (m && m.markMode === "namedate") { m.dateSize = v; syncTpl(m); drawMarks(); renderList(); }
+  renderPreview();
+});
+bindSize("#pTS", function () { return state.tpl.nameSize; }, function (v) {
+  state.tpl.nameSize = v;
+  var m = state.marks[state.sel];
+  if (m && m.markMode === "text") { m.nameSize = v; syncTpl(m); drawMarks(); renderList(); }
+  renderPreview();
+});
+
+$("#pUseDate").addEventListener("change", function (e) {
+  var on = e.target.checked;
+  state.tpl.showDate = on;
+  var m = state.marks[state.sel];
+  if (m && m.markMode === "namedate") { m.showDate = on; drawMarks(); renderList(); }
+  renderPreview();
+});
+
+$("#segLayout").querySelectorAll("button").forEach(function (btn) {
+  btn.onclick = function () {
+    var v = btn.dataset.layout;
+    state.tpl.layout = v;
+    var m = selMark("namedate");
+    if (m) { m.layout = v; drawMarks(); }
+    renderPreview();
+  };
+});
+
+/* ================= 開檔（右上角「開啟 PDF」，或拖進視窗） ================= */
+$("#file").addEventListener("change", function (e) {
+  if (e.target.files[0]) loadFile(e.target.files[0]);
+  e.target.value = "";
+});
+
+var dragDepth = 0;
+function isFileDrag(e) {
+  return Array.prototype.indexOf.call(
+    (e.dataTransfer && e.dataTransfer.types) || [], "Files") >= 0;
+}
+function endDrag() {
+  dragDepth = 0;
+  document.body.classList.remove("dropping");
+}
+document.addEventListener("dragenter", function (e) {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  if (++dragDepth === 1) {
+    document.body.classList.add("dropping");
+  }
+});
+document.addEventListener("dragover", function (e) {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "copy";
+});
+document.addEventListener("dragleave", function (e) {
+  if (!isFileDrag(e)) return;
+  if (--dragDepth <= 0) endDrag();
+});
+document.addEventListener("drop", function (e) {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  endDrag();
+  var f = e.dataTransfer.files[0];
+  if (!f) return;
+  if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) loadFile(f);
+  else toast("只能開啟 PDF");
+});
+
+var pendingBytes = null, pendingName = "";
+function loadFile(file) {
+  file.arrayBuffer().then(function (buf) {
+    openBytes(new Uint8Array(buf), file.name);
+  }).catch(function () { toast("讀取檔案失敗"); });
+}
+function openBytes(bytes, name) {
+  if (!mupdf) toast("引擎載入中，載入完成會自動開啟…", 4000);
+  return engineReady.then(function () {
+    var d = mupdf.Document.openDocument(bytes, "application/pdf");
+    if (!d.isPDF()) { d.destroy(); throw new Error("這不是可讀取的 PDF"); }
+    if (d.needsPassword()) {
+      pendingBytes = bytes; pendingName = name;
+      d.destroy();
+      $("#pwRow").style.display = "flex";
+      toast("這份 PDF 有密碼，請輸入後解鎖", 4000);
+      $("#pwInput").focus();
+      return;
+    }
+    finishOpen(d, bytes, name, "");
+  }).catch(function (e) {
+    toast("開啟失敗：" + (e && e.message || e), 5200);
+  });
+}
+$("#pwBtn").addEventListener("click", function () {
+  if (!pendingBytes) return;
+  engineReady.then(function () {
+    var d = mupdf.Document.openDocument(pendingBytes, "application/pdf");
+    var pw = $("#pwInput").value;
+    if (!d.authenticatePassword(pw)) {
+      d.destroy();
+      toast("密碼不正確，請再試一次");
+      return;
+    }
+    var b = pendingBytes, n = pendingName;
+    pendingBytes = null;
+    $("#pwRow").style.display = "none";
+    finishOpen(d, b, n, pw);
+  }).catch(function (e) { toast("解鎖失敗：" + (e && e.message || e)); });
+});
+$("#pwInput").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") $("#pwBtn").click();
+});
+
+function finishOpen(d, bytes, name, password) {
+  /* 開新檔前補記欄位現值；姓名／文字記錄保留，帶回新檔的欄位 */
+  flushInputs();
+  if (state.doc) { try { state.doc.destroy(); } catch (e) {} }
+  state.doc = d; state.bytes = bytes; state.fileName = name;
+  state.password = password || "";
+  /* 模式保留：未開檔時先在右邊選好、填好，開檔後直接點頁面編輯 */
+  state.marks = []; state.sel = -1;
+  editDraft = null;
+  state.userName = state.tpl.name = state.memName;
+  state.textVal = state.memText;
+  state.short = core.rocShort(new Date());
+  state.tpl.dateText = state.short;
+  var count = d.countPages();
+  if (!count) { toast("這份 PDF 沒有任何頁面"); return; }
+  state.pages = [];
+  for (var i = 0; i < count; i++) {
+    var page = d.loadPage(i);
+    var b = page.getBounds();
+    state.pages.push({ bounds: b, width: b[2] - b[0], height: b[3] - b[1] });
+    page.destroy();
+  }
+  ffReset();
+  editLinesCache = {};
+  $("#stage").classList.toggle("edit-mode", state.mode === "edit");
+  $("#docName").textContent = name;
+  $("#docName").title = name;
+  $("#docMeta").textContent = count + " 頁";
+  $("#pwRow").style.display = "none";
+  $("#pwInput").value = "";
+  document.body.classList.add("has-doc");
+  updateModeHint();
+  $("#save").disabled = false;
+  $("#save").textContent = "存檔";
+  /* 引擎已就緒才會走到這裡，收起引擎盒，右邊整欄留給編輯 */
+  $("#engineBox").hidden = true;
+  $("#modeBar").querySelectorAll("button").forEach(function (b) {
+    b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode));
+  });
+  renderPages();
+  if (state.mode === "formfill") ffActivate();
+  else $("#ffBar").hidden = true;
+  renderList();
+  renderHist();
+  syncInputs();
+  renderPreview();
+  toast("已開啟 " + name + "（" + count + " 頁）");
+}
+
+/* ================= 頁面渲染 ================= */
+var sheetObserver = null;
+function renderPages() {
+  var stage = $("#stage");
+  stage.innerHTML = "";
+  if (sheetObserver) sheetObserver.disconnect();
+  sheetObserver = ("IntersectionObserver" in window)
+    ? new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (en.isIntersecting) renderSheet(en.target);
+        });
+      }, { root: stage, rootMargin: "600px 0px" })
+    : null;
+
+  state.pages.forEach(function (pg, i) {
+    var sheet = document.createElement("div");
+    sheet.className = "sheet";
+    sheet.dataset.page = i;
+    sheet.style.width = "min(" + Math.min(pg.width * 1.35, 900) + "px, 100%)";
+    sheet.style.aspectRatio = pg.width + " / " + pg.height;
+
+    var no = document.createElement("div");
+    no.className = "sheet-no";
+    no.textContent = i + 1;
+    sheet.appendChild(no);
+
+    var canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-label", "第 " + (i + 1) + " 頁");
+    sheet.appendChild(canvas);
+
+    sheet.addEventListener("click", function (e) {
+      if (state.mode !== "namedate" && state.mode !== "text" &&
+          state.mode !== "edit") return;
+      if (state.dragging) { state.dragging = false; return; }
+      if (e.target.closest && e.target.closest(".mark")) return;
+      if (e.target.closest && e.target.closest(".ff-hit")) return;
+      var b = sheet.getBoundingClientRect();
+      if (e.clientX < b.left || e.clientX > b.right ||
+          e.clientY < b.top || e.clientY > b.bottom) return;
+      var x = (e.clientX - b.left) / b.width;
+      var y = (e.clientY - b.top) / b.height;
+      if (state.mode === "edit") {
+        editAt(i, pg.bounds[0] + x * pg.width,
+                  pg.bounds[1] + y * pg.height);
+        return;
+      }
+      addMark(i, x, y + (state.tpl.nameSize * 0.4) / pg.height);
+    });
+    sheet.addEventListener("pointermove", function (e) {
+      if (state.mode !== "edit" || e.pointerType !== "mouse") return;
+      var b = sheet.getBoundingClientRect();
+      var info = core.rowAt(getEditLines(i),
+        pg.bounds[0] + (e.clientX - b.left) / b.width * pg.width,
+        pg.bounds[1] + (e.clientY - b.top) / b.height * pg.height);
+      var hov = sheet.querySelector(".edit-hover");
+      if (!info) { if (hov) hov.remove(); return; }
+      if (!hov) {
+        hov = document.createElement("div");
+        hov.className = "edit-hover";
+        sheet.appendChild(hov);
+      }
+      hov.style.left = (info.bbox[0] - pg.bounds[0]) / pg.width * 100 + "%";
+      hov.style.top = (info.bbox[1] - pg.bounds[1]) / pg.height * 100 + "%";
+      hov.style.width = (info.bbox[2] - info.bbox[0]) / pg.width * 100 + "%";
+      hov.style.height = (info.bbox[3] - info.bbox[1]) / pg.height * 100 + "%";
+    });
+    sheet.addEventListener("pointerleave", function () {
+      var hov = sheet.querySelector(".edit-hover");
+      if (hov) hov.remove();
+    });
+
+    stage.appendChild(sheet);
+    if (sheetObserver) sheetObserver.observe(sheet);
+    else renderSheet(sheet);
+  });
+  drawMarks();
+  ffPaint();
+  updatePageIndicator();
+}
+function renderSheet(sheet) {
+  if (sheet.dataset.rendered || !state.doc) return;
+  sheet.dataset.rendered = "1";
+  var i = Number(sheet.dataset.page);
+  var pg = state.pages[i];
+  var cssW = sheet.clientWidth || Math.min(pg.width * 1.35, 900);
+  var dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+  var scale = clamp(cssW / pg.width, 0.3, 3) * dpr;
+  try {
+    var page = state.doc.loadPage(i);
+    var pix = page.toPixmap(mupdf.Matrix.scale(scale, scale),
+                            mupdf.ColorSpace.DeviceRGB, true);
+    var canvas = sheet.querySelector("canvas");
+    canvas.width = pix.getWidth(); canvas.height = pix.getHeight();
+    canvas.getContext("2d").putImageData(
+      new ImageData(new Uint8ClampedArray(pix.getPixels()),
+                    pix.getWidth(), pix.getHeight()), 0, 0);
+    pix.destroy(); page.destroy();
+  } catch (e) {
+    delete sheet.dataset.rendered;
+  }
+  updatePageIndicator();
+}
+
+function updatePageIndicator() {
+  var ind = $("#pageIndicator");
+  if (!state.pages.length) { ind.hidden = true; return; }
+  var stageRect = $("#stage").getBoundingClientRect();
+  var line = stageRect.top + stageRect.height / 3;
+  var cur = 0;
+  document.querySelectorAll(".sheet").forEach(function (el, i) {
+    if (el.getBoundingClientRect().top <= line) cur = i;
+  });
+  ind.hidden = false;
+  ind.textContent = (cur + 1) + " / " + state.pages.length;
+}
+(function () {
+  var raf = null;
+  function onScroll() {
+    if (raf) return;
+    raf = requestAnimationFrame(function () {
+      raf = null; updatePageIndicator();
+    });
+  }
+  $("#stage").addEventListener("scroll", onScroll);
+  window.addEventListener("resize", onScroll);
+})();
+
+/* ================= 標記（SVG 覆蓋層，TW-Kai 預覽） ================= */
+var SVGNS = "http://www.w3.org/2000/svg";
+var ANCHOR = { left: "start", center: "middle", right: "end" };
+function svgText(x, y, anchor) {
+  var t = document.createElementNS(SVGNS, "text");
+  t.setAttribute("x", x);
+  t.setAttribute("y", y);
+  t.setAttribute("text-anchor", anchor);
+  return t;
+}
+function span(str, size) {
+  var s = document.createElementNS(SVGNS, "tspan");
+  s.setAttribute("font-size", size);
+  s.textContent = str;
+  return s;
+}
+/* 修改文字流動排版位置（預覽用，座標相對頁面左緣，和 slotXs 同系）：
+   和寫回 PDF 的 core.slotPositions 同一套對齊，預覽位置就是存檔位置。
+   x 是錨點（左對齊=行首、置中=行中心），字級縮放以錨點為準。
+   回傳 {pos, widths} 或 null（整行重寫，退回整行重排）。 */
+function editSlotPos(m, x) {
+  if (!m.slotXs || !m.origText || !m.name) return null;
+  var scale = m.nameSize / (m.origSize || m.nameSize);
+  var xs = m.slotXs.map(function (v) { return x + (v - x) * scale; });
+  var widths = Array.from(m.name).map(function (ch) {
+    /* SVG 量單一空格常回 0，用原稿空格寬（半個字級）代替 */
+    return ch === " " ? m.nameSize * 0.5
+                      : (measureKai(ch, m.nameSize) || m.nameSize);
+  });
+  var pos = core.slotPositions(m.origText, xs, m.name, widths, m.align);
+  return pos ? { pos: pos, widths: widths } : null;
+}
+/* 預覽描邊：SVG 座標就是頁面單位，描邊寬 = 比例 × 目前字級，
+   和下載寫入（2 Tr 線寬 = 同比例 × 字級）的粗細一致。
+   修改文字比照原行、簽章／新增文字用基本補償，日期時間無描邊。 */
+function strokeStyle(m, size) {
+  return "paint-order:stroke;stroke:#000;stroke-width:" +
+         (m.stroke * size);
+}
+function fillMark(g, m, x, y) {
+  var anchor = ANCHOR[m.align] || "middle";
+  var dt = dateOf(m);
+  if (m.layout === "inline") {
+    var t = svgText(x, y, anchor);
+    /* 姓名與日期字級不同，描邊寬各照自己字級，逐段設定 */
+    var sName = span(m.name || "　", m.nameSize);
+    if (m.stroke > 0) sName.setAttribute("style", strokeStyle(m, m.nameSize));
+    t.appendChild(sName);
+    if (dt) {
+      var sDate = span(dt, m.dateSize);
+      if (m.stroke > 0) sDate.setAttribute("style", strokeStyle(m, m.dateSize));
+      t.appendChild(sDate);
+    }
+    g.appendChild(t);
+  } else {
+    var t1 = svgText(x, y, anchor);
+    if (m.stroke > 0)
+      t1.setAttribute("style", strokeStyle(m, m.nameSize));
+    var slotted = (m.markMode === "edit") ? editSlotPos(m, x) : null;
+    if (slotted) {
+      /* 照原間距流動排版：空白保留，加刪字後段跟著移動 */
+      t1.setAttribute("text-anchor", "start");
+      Array.from(m.name).forEach(function (ch, ci) {
+        if (!ch.trim()) return;
+        var s = span(ch, m.nameSize);
+        s.setAttribute("x", slotted.pos[ci]);
+        t1.appendChild(s);
+      });
+    } else {
+      t1.appendChild(span(m.name || "　", m.nameSize));
+    }
+    g.appendChild(t1);
+    if (dt) {
+      var t2 = svgText(x, y + m.dateSize + m.gap, anchor);
+      if (m.stroke > 0)
+        t2.setAttribute("style", strokeStyle(m, m.dateSize));
+      t2.appendChild(span(dt, m.dateSize));
+      g.appendChild(t2);
+    }
+  }
+}
+function drawMarks() {
+  document.querySelectorAll(".overlay").forEach(function (n) { n.remove(); });
+  state.pages.forEach(function (pg, pi) {
+    var sheet = document.querySelector('.sheet[data-page="' + pi + '"]');
+    if (!sheet) return;
+    var mine = state.marks.map(function (m, i) { return { m: m, i: i }; })
+      .filter(function (o) { return o.m.page === pi; })
+      /* 重新編輯已記錄的修改時只畫草稿：記錄和草稿同一行畫兩次，
+         字會疊得像粗體（2026-12-15 使用者回報改完變粗） */
+      .filter(function (o) { return !(editDraft && o.i === editDraft.idx); });
+    var draft = (editDraft && editDraft.mark.page === pi)
+      ? editDraft.mark : null;
+    if (!mine.length && !draft) return;
+    var svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("class", "overlay");
+    svg.setAttribute("viewBox", "0 0 " + pg.width + " " + pg.height);
+    svg.setAttribute("preserveAspectRatio", "none");
+    var boxes = [];
+    mine.forEach(function (o) {
+      var m = o.m, i = o.i;
+      var g = document.createElementNS(SVGNS, "g");
+      g.setAttribute("class", "mark" + (i === state.sel ? " on" : ""));
+      g.setAttribute("tabindex", "0");
+      var box = document.createElementNS(SVGNS, "rect");
+      g.appendChild(box);
+      if (m.markMode === "edit" && m.redactRect) {
+        /* 白底蓋住原行，預覽才看得到改完的樣子（匯出是真刪除） */
+        box.setAttribute("x", m.redactRect[0] - pg.bounds[0]);
+        box.setAttribute("y", m.redactRect[1] - pg.bounds[1]);
+        box.setAttribute("width", m.redactRect[2] - m.redactRect[0]);
+        box.setAttribute("height", m.redactRect[3] - m.redactRect[1]);
+        box.style.fill = "#FFFFFF";
+      }
+      fillMark(g, m, m.x * pg.width, m.y * pg.height);
+      g.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        /* 已記錄的修改點下去是重新開草稿編輯，按確定才更新記錄 */
+        if (m.markMode === "edit") openEditDraft(i);
+        else select(i);
+      });
+      g.addEventListener("pointerdown", function (ev) {
+        startDrag(ev, i, sheet);
+      });
+      svg.appendChild(g);
+      if (m.markMode !== "edit") boxes.push([g, box]);
+    });
+    if (draft) {
+      /* 草稿預覽：白底蓋原行＋虛線框，還沒記錄 */
+      var dg = document.createElementNS(SVGNS, "g");
+      dg.setAttribute("class", "mark edit-draft");
+      var dbox = document.createElementNS(SVGNS, "rect");
+      dbox.setAttribute("x", draft.redactRect[0] - pg.bounds[0]);
+      dbox.setAttribute("y", draft.redactRect[1] - pg.bounds[1]);
+      dbox.setAttribute("width", draft.redactRect[2] - draft.redactRect[0]);
+      dbox.setAttribute("height", draft.redactRect[3] - draft.redactRect[1]);
+      dbox.style.fill = "#FFFFFF";
+      dg.appendChild(dbox);
+      fillMark(dg, draft, draft.x * pg.width, draft.y * pg.height);
+      dg.addEventListener("click", function (ev) {
+        ev.stopPropagation(); $("#pEdit").focus();
+      });
+      svg.appendChild(dg);
+    }
+    sheet.appendChild(svg);
+    boxes.forEach(function (pair) {
+      try {
+        var b = pair[0].getBBox();
+        pair[1].setAttribute("x", b.x - 3);
+        pair[1].setAttribute("y", b.y - 3);
+        pair[1].setAttribute("width", b.width + 6);
+        pair[1].setAttribute("height", b.height + 6);
+      } catch (e) {}
+    });
+  });
+}
+function startDrag(ev, i, sheet) {
+  if (ev.button != null && ev.button !== 0) return;
+  ev.preventDefault(); ev.stopPropagation();
+  select(i);
+  /* 修改文字綁在原行上，不能拖走 */
+  if (state.marks[i] && state.marks[i].markMode === "edit") return;
+  var moved = false;
+  function move(e) {
+    moved = true;
+    state.dragging = true;
+    var b = sheet.getBoundingClientRect();
+    var m = state.marks[i];
+    m.x = clamp((e.clientX - b.left) / b.width, 0, 1);
+    m.y = clamp((e.clientY - b.top) / b.height, 0, 1);
+    drawMarks();
+  }
+  function up() {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    if (!moved) state.dragging = false;
+  }
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+}
+
+function addMark(page, x, y) {
+  var mark;
+  /* 簽章／新增文字比照修改文字加描邊補粗（基本補償比例，
+     見 core.baseStroke）：預覽與存檔同比例，接近標楷體粗細。
+     日期時間填空（ffFill）不帶 stroke，維持現狀。 */
+  if (state.mode === "namedate") {
+    mark = { page: page, x: x, y: y, markMode: "namedate",
+             name: state.userName, dateText: state.short,
+             nameSize: state.tpl.nameSize, dateSize: state.tpl.dateSize,
+             gap: state.tpl.gap, align: state.tpl.align,
+             layout: state.tpl.layout, showDate: state.tpl.showDate,
+             stroke: core.baseStroke };
+  } else if (state.mode === "text") {
+    mark = { page: page, x: x, y: y, markMode: "text",
+             name: state.textVal, dateText: "",
+             nameSize: state.tpl.nameSize, dateSize: state.tpl.dateSize,
+             gap: state.tpl.gap, align: state.tpl.align, layout: "stack",
+             stroke: core.baseStroke };
+  } else return;
+  state.marks.push(mark);
+  if (mark.markMode === "text") {
+    state.memText = mark.name;
+    rememberVal("#pText", mark.name);
+  } else {
+    state.memName = mark.name;
+    rememberVal("#pName", mark.name);
+  }
+  select(state.marks.length - 1);
+  if (!mark.name)
+    $(mark.markMode === "text" ? "#pText" : "#pName").focus();
+}
+
+/* ================= 修改文字 ================= */
+var editLinesCache = {};
+function getEditLines(pi) {
+  if (editLinesCache[pi]) return editLinesCache[pi];
+  var page = state.doc.loadPage(pi);
+  var lines = core.pageLines(page);
+  page.destroy();
+  editLinesCache[pi] = lines;
+  return lines;
+}
+/* 草稿和原文比：內容不同、或字級被手調過，才算有修改 */
+function editChanged(m) {
+  return m.name !== m.origText ||
+         Math.abs(m.baseSize - m.origSize) > 0.01;
+}
+function discardEditDraft(warn) {
+  if (!editDraft) return;
+  var changed = editChanged(editDraft.mark);
+  editDraft = null;
+  drawMarks();
+  if (warn && changed) toast("未按「確定」，剛才的修改未記錄");
+}
+/* 重新編輯一處已記錄的修改：複製一份當草稿，
+   按確定才覆寫記錄，取消或沒改都不動原記錄。 */
+function openEditDraft(idx) {
+  if (editDraft && editDraft.idx === idx) { $("#pEdit").focus(); return; }
+  discardEditDraft(true);
+  var copy = {};
+  Object.keys(state.marks[idx]).forEach(function (k) {
+    copy[k] = state.marks[idx][k];
+  });
+  if (copy.origSize == null) copy.origSize = copy.baseSize;
+  editDraft = { mark: copy, idx: idx };
+  state.sel = idx;
+  if (state.mode !== "edit") setMode("edit", true);
+  drawMarks(); renderList();
+  $("#pEdit").focus();
+}
+function confirmEdit() {
+  if (!editDraft) return;
+  var d = editDraft, m = d.mark;
+  editDraft = null;
+  if (!editChanged(m)) {
+    /* 沒修改就不記錄；已記錄的改回原文 = 移除這處修改 */
+    if (d.idx >= 0) {
+      state.marks.splice(d.idx, 1);
+      state.sel = -1;
+      drawMarks(); renderList();
+      toast("已還原原文，這處修改已移除");
+    } else {
+      drawMarks(); renderList();
+      toast("沒有修改，未記錄");
+    }
+    return;
+  }
+  editFit(m);
+  var idx = d.idx;
+  if (idx >= 0) state.marks[idx] = m;
+  else { state.marks.push(m); idx = state.marks.length - 1; }
+  select(idx);
+  toast("已記錄這處修改");
+}
+function cancelEdit() {
+  if (!editDraft) return;
+  var changed = editChanged(editDraft.mark);
+  editDraft = null;
+  drawMarks(); renderList();
+  if (changed) toast("已取消，修改未記錄");
+}
+function editAt(page, px, py) {
+  var exist = -1;
+  state.marks.forEach(function (m, idx) {
+    if (m.markMode !== "edit" || m.page !== page || !m.redactRect) return;
+    /* 加字後整行往右長出原行範圍，長出的那段點下去也要回到這處修改 */
+    var pg0 = state.pages[page];
+    var x0 = m.redactRect[0], x1 = m.redactRect[2];
+    var slotted = editSlotPos(m, m.x * pg0.width);
+    if (slotted) slotted.pos.forEach(function (p, ci) {
+      x0 = Math.min(x0, pg0.bounds[0] + p);
+      x1 = Math.max(x1, pg0.bounds[0] + p + slotted.widths[ci]);
+    });
+    if (px >= x0 && px <= x1 &&
+        py >= m.redactRect[1] && py <= m.redactRect[3]) exist = idx;
+  });
+  if (exist >= 0) { openEditDraft(exist); return; }
+  var info = core.rowAt(getEditLines(page), px, py);
+  if (!info) { toast("這裡抓不到文字（掃描檔沒有文字層）"); return; }
+  /* 點別行 = 放棄上一份還沒確定的草稿 */
+  discardEditDraft(true);
+  /* 新字粗細比照原行：先判斷原行描邊（假粗體標籤要加回來），
+     預覽和下載都用同一個比例，改完才不會比旁邊的字細 */
+  var stroke = 0;
+  try {
+    var lp = state.doc.loadPage(page);
+    stroke = core.lineStroke(lp, info);
+    lp.destroy();
+  } catch (e) {}
+  var pg = state.pages[page];
+  var cx = (info.bbox[0] + info.bbox[2]) / 2;
+  var pcx = (pg.bounds[0] + pg.bounds[2]) / 2;
+  var centered = Math.abs(cx - pcx) < 8 &&
+                 (info.bbox[2] - info.bbox[0]) < pg.width * 0.75;
+  editDraft = { idx: -1, mark: {
+    page: page,
+    x: ((centered ? cx : info.startX) - pg.bounds[0]) / pg.width,
+    y: (info.baseline - pg.bounds[1]) / pg.height,
+    markMode: "edit",
+    name: info.text, origText: info.text,
+    nameSize: info.size, baseSize: info.size, origSize: info.size,
+    dateText: "", dateSize: 12, gap: 6,
+    align: centered ? "center" : "left", layout: "stack",
+    stroke: stroke,
+    /* 逐字原位置（相對頁面左緣）：預覽與寫回照原間距流動排版，
+       空白保留、加刪字後段跟著移動（見 core.slotPositions） */
+    slotXs: info.xs ? info.xs.map(function (v) {
+      return v - pg.bounds[0];
+    }) : null,
+    origWidth: info.bbox[2] - info.bbox[0],
+    redactRect: [info.bbox[0] - 2, info.bbox[1] - 1,
+                 info.bbox[2] + 2, info.bbox[3] + 1]
+  } };
+  state.sel = -1;
+  drawMarks(); renderList();
+  $("#pEdit").focus();
+}
+
+/* ================= 清單與選取 ================= */
+function renderList() {
+  var list = $("#list");
+  if (!state.marks.length) {
+    list.innerHTML = '<div class="empty">' + (state.doc
+      ? "選擇模式後在頁面上點一下放上標記。"
+      : "按右上角「開啟 PDF」開啟檔案，或把 PDF 拖進視窗。") + "</div>";
+  } else {
+    list.innerHTML = "";
+    var order = state.marks.map(function (_, i) { return i; })
+      .sort(function (a, b) { return state.marks[a].page - state.marks[b].page; });
+    order.forEach(function (i) {
+      var m = state.marks[i];
+      var row = document.createElement("div");
+      row.className = "item" + (i === state.sel ? " on" : "");
+      row.innerHTML = '<span class="item-pg">p.' + (m.page + 1) + "</span>" +
+                      '<span class="item-nm"></span>' +
+                      '<span class="item-dt"></span>';
+      row.querySelector(".item-nm").textContent = m.name ||
+        (m.markMode === "edit" ? "（刪除整行）" : "未填");
+      row.querySelector(".item-dt").textContent =
+        m.markMode === "edit" ? "修改" : dateOf(m);
+      row.onclick = function () {
+        if (m.markMode === "edit") openEditDraft(i);
+        else select(i);
+        var sheet = document.querySelector('.sheet[data-page="' + m.page + '"]');
+        if (sheet) sheet.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+      list.appendChild(row);
+    });
+  }
+  renderPreview();
+}
+var TPL_KEYS = ["name", "dateText", "nameSize", "dateSize", "gap", "align", "layout"];
+function syncTpl(m) {
+  if (m.markMode === "edit") return;
+  TPL_KEYS.forEach(function (k) {
+    if (m.markMode === "text" && k === "layout") return;
+    state.tpl[k] = m[k];
+  });
+}
+function loadFromMark(m) {
+  if (m.markMode === "namedate") {
+    state.userName = m.name || "";
+    state.short = m.dateText || "";
+    state.tpl.showDate = m.showDate !== false;
+  } else {
+    state.textVal = m.name || "";
+  }
+  syncTpl(m);
+  syncInputs();
+}
+function select(i) {
+  /* 選了別的標記 = 放棄還沒確定的修改草稿 */
+  if (editDraft && editDraft.idx !== i) discardEditDraft(true);
+  var ae = document.activeElement;
+  if (ae && ae.closest && ae.closest("#stampPreview")) ae.blur();
+  state.sel = i;
+  var m = state.marks[i];
+  if (m && (m.markMode === "namedate" || m.markMode === "text")) {
+    if (state.mode !== m.markMode) setMode(m.markMode, true);
+    loadFromMark(m);
+  } else if (m && m.markMode === "edit") {
+    if (state.mode !== "edit") setMode("edit", true);
+  } else if (m && !m.markMode) {
+    if (state.mode !== "formfill") setMode("formfill", true);
+  }
+  drawMarks(); renderList();
+  var on = $("#list .item.on");
+  if (on) on.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function delMark() {
+  if (state.sel < 0) return;
+  if (editDraft && editDraft.idx === state.sel) editDraft = null;
+  else if (editDraft && editDraft.idx > state.sel) editDraft.idx--;
+  var removed = state.marks.splice(state.sel, 1)[0];
+  state.sel = -1;
+  drawMarks(); renderList();
+  if (removed && removed.ffHit != null) ffMarkDeleted(removed.ffHit);
+}
+$("#del").onclick = delMark;
+document.addEventListener("keydown", function (e) {
+  var tag = document.activeElement && document.activeElement.tagName;
+  if (e.key === "Delete" && state.sel >= 0 &&
+      tag !== "INPUT" && tag !== "TEXTAREA") delMark();
+});
+
+/* ================= 日期時間（formfill） ================= */
+/* 日期時間固定偵測「異常排除時間 年 月 日 時 分」，沒有規則可改；
+   舊版存過的自訂規則清掉，不再讀。 */
+try { localStorage.removeItem("pdfsign.formfillRules.v1"); } catch (e) {}
+var FF = { on: false, scanned: false, hits: [] };
+var FF_PREF = true;
+
+function ffReset() {
+  FF.on = false; FF.scanned = false; FF.hits = [];
+  $("#ffOn").checked = false;
+  $("#ffAll").disabled = true;
+  ffInfo("");
+}
+function ffInfo(msg, bad) {
+  var el = $("#ffInfo");
+  el.textContent = msg;
+  el.classList.toggle("bad", !!bad);
+}
+/* 量字寬的隱形 SVG：TW-Kai 已在瀏覽器裡，數字才不會撐爆空格 */
+var gauge = document.createElementNS(SVGNS, "svg");
+gauge.setAttribute("class", "ff-gauge");
+var gtext = document.createElementNS(SVGNS, "text");
+gtext.style.fontFamily = '"TW-Kai", serif';
+gauge.appendChild(gtext);
+document.body.appendChild(gauge);
+function measureKai(text, size) {
+  gtext.setAttribute("font-size", size);
+  gtext.textContent = text;
+  try { return gtext.getComputedTextLength(); } catch (e) { return 0; }
+}
+function fitSize(text, size, gap) {
+  if (!(gap > 0)) return size;
+  var w = measureKai(text, size);
+  if (!w || w <= gap * 0.92) return size;
+  return Math.max(6, Math.round(size * gap * 0.92 / w * 10) / 10);
+}
+
+function ffScan() {
+  var hits = [], hasText = false;
+  for (var i = 0; i < state.pages.length; i++) {
+    var page = state.doc.loadPage(i);
+    var res = core.scanPage(page, core.FF_RULES);
+    page.destroy();
+    hasText = hasText || res.hasText;
+    var pg = state.pages[i];
+    res.hits.forEach(function (h, n) {
+      h.id = i + "-" + h.rule + "-" + n;
+      h.page = i;
+      h.rectRatio = [
+        clamp((h.rect[0] - pg.bounds[0]) / pg.width, 0, 1),
+        clamp((h.rect[1] - pg.bounds[1]) / pg.height, 0, 1),
+        clamp((h.rect[2] - pg.bounds[0]) / pg.width, 0, 1),
+        clamp((h.rect[3] - pg.bounds[1]) / pg.height, 0, 1)
+      ];
+      h.done = false;
+      hits.push(h);
+    });
+  }
+  /* 重掃時先前填過的格子保留，重新掛回對應的 hit */
+  hits.forEach(function (h) {
+    state.marks.forEach(function (m) {
+      if (m.ffHit == null || m.page !== h.page) return;
+      if (m.x >= h.rectRatio[0] - 0.01 && m.x <= h.rectRatio[2] + 0.01 &&
+          m.y >= h.rectRatio[1] - 0.02 && m.y <= h.rectRatio[3] + 0.02) {
+        m.ffHit = h.id;
+        h.done = true;
+      }
+    });
+  });
+  FF.hits = hits;
+  FF.scanned = true;
+  if (!hasText) {
+    ffInfo("這份 PDF 沒有文字層，無法偵測", true);
+    return;
+  } else if (!hits.length) {
+    ffInfo("找不到可填的欄位");
+    return;
+  }
+  ffCount();
+}
+function ffPaint() {
+  document.querySelectorAll(".ff-hit").forEach(function (n) { n.remove(); });
+  if (!FF.on) return;
+  FF.hits.forEach(function (h) {
+    var sheet = document.querySelector('.sheet[data-page="' + h.page + '"]');
+    if (!sheet) return;
+    var d = document.createElement("div");
+    d.className = "ff-hit" + (h.filled ? " pre" : h.done ? " done" : "");
+    d.style.left = h.rectRatio[0] * 100 + "%";
+    d.style.top = h.rectRatio[1] * 100 + "%";
+    d.style.width = (h.rectRatio[2] - h.rectRatio[0]) * 100 + "%";
+    d.style.height = (h.rectRatio[3] - h.rectRatio[1]) * 100 + "%";
+    d.title = h.filled ? h.label + "（原本就填過了）"
+            : h.done ? h.label + "（再點一下取消）"
+            : h.label + "：點一下填入";
+    d.onclick = function (e) { e.stopPropagation(); ffToggle(h); };
+    sheet.appendChild(d);
+  });
+}
+function ffFill(h, when) {
+  var pg = state.pages[h.page];
+  h.slots.forEach(function (s) {
+    var text = core.renderSlotValue(s, when);
+    if (!text) return;
+    state.marks.push({
+      page: h.page,
+      x: (s.x - pg.bounds[0]) / pg.width,
+      y: (s.y - pg.bounds[1]) / pg.height,
+      name: text, dateText: "",
+      nameSize: fitSize(text, s.size, s.gap), dateSize: 12, gap: 6,
+      align: s.align, layout: "stack",
+      ffHit: h.id
+    });
+  });
+  h.done = true;
+}
+function ffClear(h) {
+  state.marks = state.marks.filter(function (m) { return m.ffHit !== h.id; });
+  h.done = false;
+  state.sel = -1;
+}
+function ffCommit() { drawMarks(); renderList(); ffPaint(); ffCount(); }
+function ffToggle(h) {
+  if (h.filled) { toast("這一列原本就填過了"); return; }
+  if (h.done) ffClear(h); else ffFill(h, new Date());
+  ffCommit();
+}
+function ffCount() {
+  var open = FF.hits.filter(function (h) { return !h.filled && !h.done; }).length;
+  $("#ffAll").disabled = !open;
+  if (!FF.hits.length) return;
+  var done = FF.hits.filter(function (h) { return h.done; }).length;
+  ffInfo("找到 " + FF.hits.length + " 處" + (done ? "・已填 " + done + " 處" : ""));
+}
+function ffActivate() {
+  $("#ffBar").hidden = false;
+  FF.on = FF_PREF;
+  $("#ffOn").checked = FF.on;
+  if (!state.doc) {
+    $("#ffAll").disabled = true;
+    ffInfo("開啟 PDF 後自動偵測");
+    return;
+  }
+  if (FF.on && !FF.scanned) { ffInfo("偵測中…"); ffScan(); }
+  else if (!FF.on) ffInfo("");
+  ffPaint();
+  if (FF.on && FF.hits.length) ffCount();
+}
+function ffDeactivate() {
+  $("#ffBar").hidden = true;
+  FF.on = false;
+  ffInfo("");
+  ffPaint();
+  $("#ffOn").checked = false;
+}
+$("#ffOn").addEventListener("change", function (e) {
+  FF.on = e.target.checked;
+  FF_PREF = FF.on;
+  if (!state.doc) { ffInfo("開啟 PDF 後自動偵測"); return; }
+  if (FF.on && !FF.scanned) { ffInfo("偵測中…"); ffScan(); }
+  else if (!FF.on) ffInfo("");
+  ffPaint();
+  if (FF.on && FF.hits.length) ffCount();
+});
+$("#ffAll").addEventListener("click", function () {
+  var when = new Date(), n = 0;
+  FF.hits.forEach(function (h) {
+    if (!h.filled && !h.done) { ffFill(h, when); n++; }
+  });
+  ffCommit();
+  toast(n ? "已填入 " + n + " 處" : "沒有可填的欄位");
+});
+function ffMarkDeleted(hitId) {
+  var h = FF.hits.filter(function (x) { return x.id === hitId; })[0];
+  if (!h || !h.done) return;
+  var still = state.marks.some(function (m) { return m.ffHit === hitId; });
+  if (still) return;
+  h.done = false;
+  ffPaint(); ffCount();
+}
+
+/* ================= TW-Kai 分片（輸出嵌入用） ================= */
+var kaiSlices = null, kaiSliceCache = {};
+function fetchKai(path) {
+  var lastErr = null;
+  function attempt(i, tries) {
+    if (i >= KAI_MIRRORS.length)
+      throw lastErr || new Error("全字庫字型載入失敗（" + path + "）");
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 20000) : null;
+    return fetch(KAI_MIRRORS[i] + path,
+                 ctrl ? { signal: ctrl.signal } : undefined)
+      .then(function (r) {
+        if (timer) clearTimeout(timer);
+        if (!r.ok) throw new Error("載入失敗 " + r.status + "（" + path + "）");
+        return r;
+      }).catch(function (e) {
+        if (timer) clearTimeout(timer);
+        lastErr = e;
+        /* 同一來源先重試一次，暫時性的失敗不要拖垮整份下載 */
+        if (tries < 1)
+          return new Promise(function (res) { setTimeout(res, 600); })
+            .then(function () { return attempt(i, tries + 1); });
+        return attempt(i + 1, 0);
+      });
+  }
+  return attempt(0, 0);
+}
+function parseUnicodeRanges(text) {
+  return text.split(",").map(function (s) {
+    s = s.trim().replace(/^U\+/i, "");
+    var parts = s.split("-");
+    return [parseInt(parts[0], 16), parseInt(parts[1] || parts[0], 16)];
+  }).filter(function (r) { return isFinite(r[0]) && isFinite(r[1]); });
+}
+function kaiIndexUsable(slices) {
+  if (!slices || slices.length < 100) return false;
+  /* 常用字一定要查得到分片，查不到代表索引不完整，換下一種來源 */
+  var probe = [0x7C3D, 0x5E74, 0x6708, 0x65E5, 0x31]; /* 簽年月日1 */
+  return probe.every(function (cp) {
+    return slices.some(function (s) {
+      return s.ranges.some(function (r) { return cp >= r[0] && cp <= r[1]; });
+    });
+  });
+}
+/* CDN 版索引：直接抓 CDN 的 tw-kai.css 文字解析（jsDelivr 有送
+   CORS 標頭，file:// 下也抓得到）。跨站 stylesheet 的 CSSOM 讀不到，
+   所以不走 document.styleSheets 那條路。 */
+function kaiIndexFromText(css) {
+  var slices = [], m;
+  var re = /url\("\.\/([^"]+)"\)[^}]*?unicode-range:\s*([^;]+);/g;
+  while ((m = re.exec(css))) {
+    var ranges = parseUnicodeRanges(m[2]);
+    if (ranges.length) slices.push({ file: m[1], ranges: ranges });
+  }
+  return slices;
+}
+function loadKaiIndex() {
+  if (kaiSlices) return Promise.resolve(kaiSlices);
+  return fetchKai("tw-kai.css")
+    .then(function (r) { return r.text(); })
+    .then(function (css) {
+      var slices = kaiIndexFromText(css);
+      if (!kaiIndexUsable(slices))
+        throw new Error("全字庫字型索引解析失敗");
+      kaiSlices = slices;
+      return slices;
+    });
+}
+function sliceFor(cp) {
+  for (var i = 0; i < kaiSlices.length; i++) {
+    var s = kaiSlices[i];
+    for (var j = 0; j < s.ranges.length; j++)
+      if (cp >= s.ranges[j][0] && cp <= s.ranges[j][1]) return s.file;
+  }
+  return null;
+}
+/* wawoff2 解壓器（CDN 版）：抓 decompress_binding.js 文字，在函式
+   範圍裡以自己的 Module 物件執行，不污染全域、也不跟引擎打架。
+   wasm 已內嵌在該檔裡，不需另外抓 .wasm。 */
+var wawoff2Promise = null;
+function loadWawoff2() {
+  if (wawoff2Promise) return wawoff2Promise;
+  function attempt(i) {
+    if (i >= WAWOFF2_MIRRORS.length)
+      throw new Error("wawoff2 解壓器載入失敗（請確認網路）");
+    return fetch(WAWOFF2_MIRRORS[i]).then(function (r) {
+      if (!r.ok) throw new Error("載入失敗 " + r.status);
+      return r.text();
+    }).then(function (code) {
+      return new Promise(function (resolve, reject) {
+        var mod = {};
+        var timer = setTimeout(function () {
+          reject(new Error("wawoff2 初始化逾時"));
+        }, 20000);
+        mod.onRuntimeInitialized = function () {
+          clearTimeout(timer);
+          if (typeof mod.decompress === "function") resolve(mod.decompress);
+          else reject(new Error("wawoff2 解壓器異常"));
+        };
+        try {
+          new Function("Module", code)(mod);
+        } catch (e) { clearTimeout(timer); reject(e); }
+      });
+    }).catch(function () { return attempt(i + 1); });
+  }
+  wawoff2Promise = attempt(0).catch(function (e) {
+    wawoff2Promise = null;   /* 失敗不快取，下次下載再試 */
+    throw e;
+  });
+  return wawoff2Promise;
+}
+function loadSliceFont(file) {
+  if (kaiSliceCache[file]) return Promise.resolve(kaiSliceCache[file]);
+  /* file 是 woff2/gf-114-core.woff2 這種 CDN 相對路徑：
+     抓 woff2 → wawoff2 解回 TTF → 交給 mupdf 嵌入 */
+  return Promise.all([
+    fetchKai(file).then(function (r) { return r.arrayBuffer(); }),
+    loadWawoff2()
+  ]).then(function (parts) {
+    var woff2 = new Uint8Array(parts[0]);
+    if (String.fromCharCode(woff2[0], woff2[1], woff2[2], woff2[3]) !== "wOF2")
+      throw new Error("字型分片載入異常（" + file + "）");
+    var bytes = parts[1](woff2);
+    if (!bytes || bytes === false)
+      throw new Error("字型分片解壓失敗（" + file + "）");
+    bytes = new Uint8Array(bytes);
+    /* TTF magic: 00 01 00 00（或 'true'/'OTTO'） */
+    var magic = bytes.length > 4 &&
+      ((bytes[0] === 0 && bytes[1] === 1 && bytes[2] === 0 && bytes[3] === 0) ||
+       String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3])
+         .match(/^(true|OTTO|ttcf)$/));
+    if (!magic) throw new Error("字型分片解壓異常（" + file + "）");
+    var font = new mupdf.Font(
+      "TW-Kai-" + file.replace(/^.*\//, "").replace(".woff2", ""), bytes);
+    kaiSliceCache[file] = font;
+    return font;
+  });
+}
+
+/* ================= 下載 ================= */
+$("#save").addEventListener("click", function () {
+  /* 下載前補記欄位現值；下載不清除姓名／文字記錄 */
+  flushInputs();
+  /* 草稿還沒按確定就不算記錄，也不會寫進下載的 PDF，先提醒 */
+  if (editDraft && editChanged(editDraft.mark)) {
+    toast("修改文字還沒按「確定」記錄，先確定或取消再存檔");
+    $("#pEdit").focus();
+    return;
+  }
+  if (!state.marks.length) { toast("還沒有任何簽章或修改"); return; }
+  var btn = $("#save");
+  btn.disabled = true;
+  $("#reset").disabled = true;
+  btn.textContent = "產生中…";
+  /* 先抓住這一份的資料，產生途中就算換檔也不會寫到別份去 */
+  var docBytes = state.bytes, docName = state.fileName,
+      docPassword = state.password;
+  var marks = state.marks.map(function (m) {
+    var copy = {};
+    Object.keys(m).forEach(function (k) { copy[k] = m[k]; });
+    copy.dateText = dateOf(m);
+    return copy;
+  });
+  var allText = marks.map(function (m) {
+    return (m.name || "") + (m.dateText || "");
+  }).join("");
+
+  engineReady.then(function () { return loadKaiIndex(); })
+    .then(function () {
+      var need = {};
+      Array.from(allText).forEach(function (ch) {
+        var f = sliceFor(ch.codePointAt(0));
+        if (f) need[f] = true;
+      });
+      var files = Object.keys(need), done = 0;
+      /* 單一分片抓不到不要整份失敗：抓到的照常嵌入，
+         抓不到的字由 writeMarks 以空白代替並在下載後警告。
+         全部都抓不到才報錯（不然整份文字會變空白），
+         錯誤訊息帶檔名方便判斷是哪個資產出問題。 */
+      return Promise.all(files.map(function (f) {
+        return loadSliceFont(f).then(function (font) {
+          done++;
+          btn.textContent = "載入標楷體 " + done + " / " + files.length + "…";
+          return { file: f, font: font };
+        }).catch(function (e) {
+          done++;
+          btn.textContent = "載入標楷體 " + done + " / " + files.length + "…";
+          return { file: f, font: null, error: e };
+        });
+      })).then(function (results) {
+        var loaded = results.filter(function (r) { return r.font; });
+        if (files.length && !loaded.length)
+          throw results[0].error ||
+            new Error("全字庫字型分片全部載入失敗");
+        return loaded;
+      });
+    })
+    .then(function (loaded) {
+      btn.textContent = "寫入 PDF…";
+      return new Promise(function (res) { setTimeout(res, 30); })
+        .then(function () {
+          var out = mupdf.Document.openDocument(docBytes, "application/pdf");
+          if (out.needsPassword()) out.authenticatePassword(docPassword);
+          var missing = core.writeMarks(out, marks, loaded, sliceFor);
+          try { out.subsetFonts(); } catch (e) {}
+          var buf = out.saveToBuffer("compress,garbage=4");
+          var bytes = buf.asUint8Array().slice();
+          out.destroy();
+          return { bytes: bytes, missing: missing };
+        });
+    })
+    .then(function (result) {
+      var blob = new Blob([result.bytes], { type: "application/pdf" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = (docName || "document").replace(/\.pdf$/i, "") +
+                   "-處理說明.pdf";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      if (result.missing.length) {
+        var uniq = Array.from(new Set(result.missing)).join(" ");
+        toast("已下載。注意：這些字全字庫標楷體沒有，已以空白代替：" + uniq, 6000);
+      } else {
+        toast("已下載（" + (result.bytes.length / 1024).toFixed(0) + " KB）");
+      }
+    })
+    .catch(function (e) {
+      toast("產生失敗：" + (e && e.message || e), 6000);
+    })
+    .then(function () {
+      btn.disabled = false;
+      $("#reset").disabled = false;
+      btn.textContent = "存檔";
+    });
+});
+
+/* 右上角「開啟 PDF」：直接開選檔，取消就保留目前這份和已放的標記；
+   選了新檔由 finishOpen 取代，姓名／文字記錄帶回新檔欄位。
+   絕不能用 location.reload()——在嵌入的 iframe 裡重新載入可能沒反應，
+   就算成功也要重新從 CDN 下載引擎。 */
+$("#reset").addEventListener("click", function () {
+  flushInputs();
+  $("#file").click();
+});
+var resizeTimer = null;
+window.addEventListener("resize", function () {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(drawMarks, 150);
+});
+
+/* 一開始左邊空白、右邊直接編輯：預選「簽章」，姓名／日期先填好，
+   按右上角「開啟 PDF」開檔後模式保留，點頁面就能蓋。 */
+setMode("namedate", true);
+renderList();
+})();
+
+</script>
+</body>
+</html>

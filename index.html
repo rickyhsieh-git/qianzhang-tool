@@ -1192,18 +1192,32 @@ function repairStrokeWidths(doc, pageObj, queues) {
    假粗體標籤行只剩 77%。修法：新字也描邊，描邊寬 = 字級 × 比例，
    比例 = 原行原本的描邊比例 + 基本補償（補字型本身的粗細差）；
    原行有沒有描邊、線寬多少，掃內容流找位置最接近的那個區塊判斷。
-   基本補償量測校準：一般行約需 0.0075 才回到原墨量，
-   原行已有描邊時描邊本身就遮掉大半字型差，只需再補約 0.003，
-   所以補償隨原描邊比例遞減，寧可略細也不要變粗。
+   基本補償量測校準（2026-12-16 使用者實測後分開調）：中文用
+   0.0030（原 0.0075 在謝誠銓、無關這類密字上墨量多約 12%，
+   比標楷體半粗體還粗，2026-12-16 依使用者實測逐步降：
+   0.0075 → 0.0050 → 0.0040 → 0.0030）；原行已有描邊時額外
+   補償隨原比例遞減，最少補 0.0009，寧可略細也不要變粗。
+   數字另用 0.0100：全字庫數字字形比標楷體細得多，0.0075 時
+   日期數字墨量還少約 11%，升到 0.0100 才補回；斜線不算數字，
+   跟中文用基本比例（斜線原本就偏粗）。
    回傳比例；字級被手調或自動縮小時描邊跟著等比。 */
 function strokeRatio(origRatio) {
-  return origRatio + Math.max(0.0025, 0.0075 - 0.45 * origRatio);
+  return origRatio + Math.max(0.0009, 0.003 - 0.45 * origRatio);
 }
 /* 簽章／新增文字沒有原行可比照，直接用基本補償（原行無描邊的
    比例），粗細接近原稿標楷體；日期時間填空不補，維持只填色。
-   預覽（SVG stroke-width）與存檔（2 Tr 線寬）都用這個比例
+   預覽（SVG stroke-width）與存檔（2 Tr 線寬）都用逐字比例
    乘目前字級，兩邊一致，字級手調時等比縮放。 */
-var BASE_STROKE = strokeRatio(0);
+var BASE_STROKE = strokeRatio(0);   /* 中文／斜線 0.0030 */
+var DIGIT_STROKE = 0.01;            /* 數字 0.0100 */
+/* 逐字描邊比例：base 為該段的基本比例（簽章／新增文字是
+   BASE_STROKE，修改文字是比照原行的 lineStroke）；數字至少
+   用 DIGIT_STROKE，原行本來就粗（假粗體標籤）時不降；
+   base 為 0（日期時間填空）維持無描邊。 */
+function charStroke(ch, base) {
+  if (!base) return 0;
+  return (ch >= "0" && ch <= "9") ? Math.max(base, DIGIT_STROKE) : base;
+}
 function lineStroke(page, info) {
   var ratio = strokeRatio(0);
   try {
@@ -1380,16 +1394,24 @@ function writeMarks(doc, marks, loaded, sliceFor) {
        畫出來才會是預期的寬度 */
     var invScale = Math.hypot(inv[0], inv[1]) || 1;
     runs.forEach(function (run) {
-      content += run.stroke > 0
-        ? fmt(run.stroke * run.size / invScale) + " w 2 Tr\n"
-        : "0 Tr\n";
+      /* 逐字比例：中文／斜線用 run.stroke，數字至少 DIGIT_STROKE
+         （見 charStroke）；比例改變時才重設 w / Tr */
+      var curStroke = null;
       var chars = Array.from(run.text), x = run.x, i = 0;
       while (i < chars.length) {
         var file = sliceFor(chars[i].codePointAt(0));
+        var cs = charStroke(chars[i], run.stroke || 0);
+        if (cs !== curStroke) {
+          content += cs > 0
+            ? fmt(cs * run.size / invScale) + " w 2 Tr\n"
+            : "0 Tr\n";
+          curStroke = cs;
+        }
         var item = file ? fontByFile[file] : null;
         var hex = "", runW = 0;
         while (i < chars.length &&
-               sliceFor(chars[i].codePointAt(0)) === file) {
+               sliceFor(chars[i].codePointAt(0)) === file &&
+               charStroke(chars[i], run.stroke || 0) === cs) {
           var ch = chars[i];
           if (item) {
             var gid = item.font.encodeCharacter(ch.codePointAt(0));
@@ -1431,7 +1453,8 @@ var api = {
   norm: norm,
   pageRows: pageRows, scanPage: scanPage,
   pageLines: pageLines, rowAt: rowAt, lineStroke: lineStroke,
-  baseStroke: BASE_STROKE,
+  baseStroke: BASE_STROKE, digitStroke: DIGIT_STROKE,
+  charStroke: charStroke,
   slotPositions: slotPositions,
   renderSlotValue: renderSlotValue, rocShort: rocShort,
   writeMarks: writeMarks
@@ -2392,32 +2415,38 @@ function editSlotPos(m, x) {
   var pos = core.slotPositions(m.origText, xs, m.name, widths, m.align);
   return pos ? { pos: pos, widths: widths } : null;
 }
-/* 預覽描邊：SVG 座標就是頁面單位，描邊寬 = 比例 × 目前字級，
+/* 預覽描邊：SVG 座標就是頁面單位，描邊寬 = 逐字比例 × 目前字級，
    和下載寫入（2 Tr 線寬 = 同比例 × 字級）的粗細一致。
+   中文／斜線用基本比例、數字用較高比例（見 core.charStroke）；
    修改文字比照原行、簽章／新增文字用基本補償，日期時間無描邊。 */
-function strokeStyle(m, size) {
+function strokeStyle(ratio, size) {
   return "paint-order:stroke;stroke:#000;stroke-width:" +
-         (m.stroke * size);
+         (ratio * size);
+}
+/* 把文字依逐字描邊比例分段加進 text 元素（同比例的連續字一段） */
+function appendStyled(parent, text, m, size) {
+  var chars = Array.from(text), i = 0;
+  while (i < chars.length) {
+    var r = core.charStroke(chars[i], m.stroke || 0), j = i + 1;
+    while (j < chars.length &&
+           core.charStroke(chars[j], m.stroke || 0) === r) j++;
+    var s = span(chars.slice(i, j).join(""), size);
+    if (r > 0) s.setAttribute("style", strokeStyle(r, size));
+    parent.appendChild(s);
+    i = j;
+  }
 }
 function fillMark(g, m, x, y) {
   var anchor = ANCHOR[m.align] || "middle";
   var dt = dateOf(m);
   if (m.layout === "inline") {
     var t = svgText(x, y, anchor);
-    /* 姓名與日期字級不同，描邊寬各照自己字級，逐段設定 */
-    var sName = span(m.name || "　", m.nameSize);
-    if (m.stroke > 0) sName.setAttribute("style", strokeStyle(m, m.nameSize));
-    t.appendChild(sName);
-    if (dt) {
-      var sDate = span(dt, m.dateSize);
-      if (m.stroke > 0) sDate.setAttribute("style", strokeStyle(m, m.dateSize));
-      t.appendChild(sDate);
-    }
+    /* 姓名與日期字級不同，描邊寬各照自己字級與逐字比例 */
+    appendStyled(t, m.name || "　", m, m.nameSize);
+    if (dt) appendStyled(t, dt, m, m.dateSize);
     g.appendChild(t);
   } else {
     var t1 = svgText(x, y, anchor);
-    if (m.stroke > 0)
-      t1.setAttribute("style", strokeStyle(m, m.nameSize));
     var slotted = (m.markMode === "edit") ? editSlotPos(m, x) : null;
     if (slotted) {
       /* 照原間距流動排版：空白保留，加刪字後段跟著移動 */
@@ -2426,17 +2455,17 @@ function fillMark(g, m, x, y) {
         if (!ch.trim()) return;
         var s = span(ch, m.nameSize);
         s.setAttribute("x", slotted.pos[ci]);
+        var r = core.charStroke(ch, m.stroke || 0);
+        if (r > 0) s.setAttribute("style", strokeStyle(r, m.nameSize));
         t1.appendChild(s);
       });
     } else {
-      t1.appendChild(span(m.name || "　", m.nameSize));
+      appendStyled(t1, m.name || "　", m, m.nameSize);
     }
     g.appendChild(t1);
     if (dt) {
       var t2 = svgText(x, y + m.dateSize + m.gap, anchor);
-      if (m.stroke > 0)
-        t2.setAttribute("style", strokeStyle(m, m.dateSize));
-      t2.appendChild(span(dt, m.dateSize));
+      appendStyled(t2, dt, m, m.dateSize);
       g.appendChild(t2);
     }
   }

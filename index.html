@@ -10,38 +10,43 @@
 <style>
 :root {
   --kai: "TW-Kai", "DFKai-SB", "BiauKai", serif;
-  --desk: #E8E6E1;
-  --panel-bg: #F7F5F0;
-  --chip: #ECE7DB;
+  --desk: #DCD6C9;
+  --panel-bg: #FBF9F4;
+  --chip: #E3DCCB;
   --ink: #1F2328;
-  --ink-soft: #5A6068;
-  --ink-faint: #8B9199;
+  --ink-soft: #454B54;
+  --ink-faint: #6B7280;
   --paper: #FFFFFF;
   --field: #FFFFFF;
   --preview-bg: #FAFAF9;
-  --hover: #F5F6F4;
-  --disabled-bg: #F0F1EF;
+  --hover: #EFEAE0;
+  --disabled-bg: #E9E5DB;
   --seal: #B03A2E;
   --seal-wash: rgba(176, 58, 46, 0.10);
-  --line: #D8D2C6;
+  --line: #A99F8D;
+  /* 主按鈕不用紅底：淺色深藍底白字，深色反白底深字 */
+  --primary: #24344D;
+  --primary-ink: #FFFFFF;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --desk: #171A20;
-    --panel-bg: #20242D;
-    --chip: #2E3440;
+    --desk: #0F1218;
+    --panel-bg: #1E242F;
+    --chip: #313A49;
     --ink: #ECE9E2;
-    --ink-soft: #A3ABB8;
-    --ink-faint: #7C8594;
+    --ink-soft: #B8C0CC;
+    --ink-faint: #93A0B2;
     --paper: #20242D;
-    --field: #262B35;
-    --preview-bg: #232833;
-    --hover: #2A303C;
-    --disabled-bg: #1B1F27;
+    --field: #29313F;
+    --preview-bg: #252C38;
+    --hover: #333D4D;
+    --disabled-bg: #171C24;
     --seal: #D95D4E;
     --seal-wash: rgba(217, 93, 78, 0.16);
-    --line: #383F4C;
+    --line: #556276;
+    --primary: #E8E4DA;
+    --primary-ink: #171A20;
   }
 }
 
@@ -53,7 +58,10 @@ html, body {
   height: 100%;
   background: var(--desk);
   color: var(--ink);
-  font-family: var(--kai);
+  /* 操作介面用系統黑體；楷體只留 PDF 內容文字（標記、輸入內容），
+     開啟時不必為介面字下載 TW-Kai 分片 */
+  font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC",
+               system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.6;
 }
@@ -63,7 +71,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 button {
   cursor: pointer;
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--line);
   background: var(--field);
   padding: 7px 14px;
   border-radius: 9px;
@@ -79,14 +87,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
   outline-offset: 2px;
 }
 
-.primary { background: var(--seal); color: #FFF; border-color: var(--seal); font-weight: 700; }
-.primary:hover:not(:disabled) { background: var(--seal); border-color: var(--seal); opacity: .88; }
+.primary { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); font-weight: 700; }
+.primary:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); opacity: .88; }
 
 /* ---------- 版面（比照 PDF 修改工具：頂欄＋左頁面右控制，模式列在右欄最上方） ---------- */
 .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 .topbar {
   flex-shrink: 0; z-index: 40;
-  background: var(--panel-bg); border-bottom: 1px solid var(--line);
+  background: var(--panel-bg); border-bottom: 1.5px solid var(--line);
   padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
 }
 .topbar .fileinfo { min-width: 0; flex: 1 1 160px; }
@@ -133,7 +141,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .panel {
   width: 368px; flex-shrink: 0;
   background: var(--panel-bg);
-  border: 1px solid var(--line); border-radius: 14px;
+  border: 1.5px solid var(--line); border-radius: 14px;
   display: flex; flex-direction: column; overflow: hidden;
 }
 
@@ -196,10 +204,11 @@ body.dropping::after {
   min-height: 36px; padding: 6px 4px; font-size: 14px;
   text-align: center; white-space: nowrap;
 }
-.mode-bar button:hover:not(:disabled) { background: transparent; }
+/* hover 不要洗掉選中按鈕的主色底，否則白字落在淺底看不見 */
+.mode-bar button:hover:not(:disabled):not([aria-pressed="true"]) { background: transparent; }
 .mode-bar button[aria-pressed="true"] {
-  background: var(--field); font-weight: 700;
-  box-shadow: 0 1px 4px rgba(0,0,0,.15);
+  background: var(--primary); color: var(--primary-ink); font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0,0,0,.25);
 }
 
 /* ---------- 日期時間（formfill） ---------- */
@@ -234,8 +243,9 @@ body.dropping::after {
   background: var(--seal-wash); outline: 1px solid var(--seal); outline-offset: 1px;
 }
 .pv-ctl textarea {
+  font-family: var(--kai);
   flex: 1 1 auto; width: 100%; min-width: 0; min-height: 38px;
-  padding: .45rem .5rem; border: 1px solid var(--line);
+  padding: .45rem .5rem; border: 1.5px solid var(--line);
   border-radius: 8px; background: var(--field);
   line-height: 1.45; resize: none;
 }
@@ -255,7 +265,8 @@ body.dropping::after {
   display: none; padding: .75rem 1.25rem;
   border-bottom: 1px solid var(--line); background: var(--preview-bg);
 }
-.stamp-preview.active { display: block; flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+/* 編輯視窗不被下方修改記錄壓縮，完整高度顯示；記錄往下排自行捲動 */
+.stamp-preview.active { display: block; flex: 0 0 auto; }
 .stamp-preview-head {
   display: flex; align-items: center; justify-content: space-between;
   gap: .5rem; margin-bottom: .45rem;
@@ -276,13 +287,14 @@ body.dropping::after {
 .pv-ctl { display: flex; gap: 0; }
 .pv-ctl input:focus-visible { position: relative; z-index: 1; }
 .pv-ctl input[type=text] {
+  font-family: var(--kai);
   flex: 1 1 auto; width: 100%; min-width: 0; min-height: 38px;
-  padding: .45rem .5rem; border: 1px solid var(--line);
+  padding: .45rem .5rem; border: 1.5px solid var(--line);
   border-radius: 8px; background: var(--field);
 }
 .pv-ctl input[type=number] {
   flex: 0 0 2.9rem; width: 2.9rem; min-height: 38px;
-  padding: .45rem 0 .45rem .3rem; border: 1px solid var(--line);
+  padding: .45rem 0 .45rem .3rem; border: 1.5px solid var(--line);
   border-radius: 8px; background: var(--field);
   text-align: right; font-variant-numeric: tabular-nums;
 }
@@ -295,23 +307,38 @@ body.dropping::after {
 .pv-ctl input:disabled { background: var(--disabled-bg); color: var(--ink-faint); }
 input[type=checkbox] { margin: 0; accent-color: var(--ink); width: 18px; height: 18px; }
 
-.hist { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; max-height: 4.6rem; overflow-y: auto; }
-.hist:empty { display: none; }
-.chip {
-  display: inline-flex; max-width: 100%;
-  border: 1px solid var(--line); border-radius: 8px;
-  background: var(--field); overflow: hidden;
+/* 記憶下拉：姓名/文字記錄收在編輯格內的下拉清單，點選帶入、× 刪除 */
+.combo { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
+.combo input[type=text] { padding-right: 2.1rem; }
+.combo-btn {
+  position: absolute; right: 2px; top: 50%; transform: translateY(-50%);
+  z-index: 2; /* 欄位聚焦時 input 有 z-index，不要蓋住 ▾ */
+  border: 0; background: transparent; width: 32px; min-height: 32px;
+  padding: 0; color: var(--ink-soft); font-size: .8rem; line-height: 1;
 }
-.chip button {
-  border: 0; border-radius: 0; background: transparent;
-  padding: .1rem .45rem; line-height: 1.5; min-height: 36px;
+.combo-btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.combo-list {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 60;
+  display: none; max-height: 12rem; overflow-y: auto;
+  background: var(--field); border: 1.5px solid var(--line);
+  border-radius: 9px; box-shadow: 0 8px 24px rgba(0,0,0,.22);
 }
-.chip .chip-t {
-  font-size: .95rem; max-width: 9rem; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap;
+.combo.open .combo-list { display: block; }
+.combo-item { display: flex; align-items: stretch; }
+.combo-item + .combo-item { border-top: 1px solid var(--line); }
+.combo-use {
+  flex: 1 1 auto; min-width: 0; border: 0; background: transparent;
+  font-family: var(--kai); font-size: .95rem; text-align: left;
+  padding: .45rem .6rem; min-height: 38px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.chip .chip-x { padding: .1rem .55rem; color: var(--ink-faint); border-left: 1px solid var(--line); }
-.chip .chip-x:hover:not(:disabled) { color: var(--seal); border-left-color: var(--line); }
+.combo-use:hover:not(:disabled) { background: var(--hover); }
+.combo-x {
+  flex: 0 0 36px; border: 0; background: transparent;
+  color: var(--ink-faint); min-height: 38px; padding: 0;
+}
+.combo-x:hover:not(:disabled) { background: var(--hover); color: var(--seal); }
+.combo-empty { padding: .5rem .6rem; color: var(--ink-faint); font-size: .85rem; }
 
 .seg { display: flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .seg button {
@@ -322,7 +349,7 @@ input[type=checkbox] { margin: 0; accent-color: var(--ink); width: 18px; height:
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 
 /* ---------- 側欄 ---------- */
-.list { flex: 1 1 0; min-height: 7rem; overflow-y: auto; }
+.list { flex: 1 1 0; min-height: 4rem; overflow-y: auto; }
 .empty { padding: 2.5rem 1.5rem; color: var(--ink-soft); text-align: center; font-size: .95rem; }
 .item {
   padding: .85rem 1.25rem; border-bottom: 1px solid var(--line);
@@ -353,7 +380,7 @@ input[type=checkbox] { margin: 0; accent-color: var(--ink); width: 18px; height:
   border-bottom: 1px solid var(--line);
 }
 .pw-row input {
-  flex: 0 1 360px; padding: 8px 10px; border: 1px solid var(--line);
+  flex: 0 1 360px; padding: 8px 10px; border: 1.5px solid var(--line);
   border-radius: 9px; background: var(--field); min-height: 38px; min-width: 0;
 }
 
@@ -386,7 +413,6 @@ input[type=checkbox] { margin: 0; accent-color: var(--ink); width: 18px; height:
   <header class="topbar">
     <div class="fileinfo">
       <div class="fname" id="docName">尚未開啟檔案</div>
-      <div class="fmeta" id="docMeta">簽章・新增文字・日期時間・修改文字</div>
     </div>
     <div class="top-actions">
       <button id="reset">開啟 PDF</button>
@@ -438,7 +464,13 @@ input[type=checkbox] { margin: 0; accent-color: var(--ink); width: 18px; height:
           <div class="pv-col">
             <label for="pName">姓名</label>
             <div class="pv-ctl">
-              <input type="text" id="pName" autocomplete="off" placeholder="請輸入姓名">
+              <span class="combo" id="pNameCombo">
+                <input type="text" id="pName" autocomplete="off" placeholder="請輸入姓名">
+                <button type="button" class="combo-btn" id="pNameHistBtn"
+                        aria-label="選擇記憶的姓名" aria-expanded="false">▾</button>
+                <span class="combo-list" id="pNameHist" role="listbox"
+                      aria-label="輸入過的姓名"></span>
+              </span>
               <input type="number" id="pNS" min="10" max="48" step="1" title="姓名大小" aria-label="姓名大小">
             </div>
           </div>
@@ -450,7 +482,6 @@ input[type=checkbox] { margin: 0; accent-color: var(--ink); width: 18px; height:
             </div>
           </div>
         </div>
-        <div class="hist" id="pNameHist" aria-label="輸入過的姓名"></div>
         <div class="pv-pos">
           <span id="layoutLabel">日期位置</span>
           <div class="seg" role="group" aria-labelledby="layoutLabel" id="segLayout">
@@ -471,11 +502,16 @@ input[type=checkbox] { margin: 0; accent-color: var(--ink); width: 18px; height:
         <div class="pv-col">
           <label for="pText">文字內容</label>
           <div class="pv-ctl">
-            <input type="text" id="pText" autocomplete="off" value="無關">
+            <span class="combo" id="pTextCombo">
+              <input type="text" id="pText" autocomplete="off" value="無關">
+              <button type="button" class="combo-btn" id="pTextHistBtn"
+                      aria-label="選擇記憶的文字" aria-expanded="false">▾</button>
+              <span class="combo-list" id="pTextHist" role="listbox"
+                    aria-label="輸入過的文字"></span>
+            </span>
             <input type="number" id="pTS" min="10" max="48" step="1" title="文字大小" aria-label="文字大小">
           </div>
         </div>
-        <div class="hist" id="pTextHist" aria-label="輸入過的文字"></div>
       </div>
       <div id="previewInputEdit" style="display:none; margin-bottom:.5rem;">
         <div class="pv-col">
@@ -590,6 +626,7 @@ function pageRows(page) {
 /* ---------------- 修改文字：抓整行 ----------------
    點下去的那一段先定位，再把同一基線、字級相近、間距不大的
    相鄰段接成整行（表單的標籤和值常被拆成好幾段）；
+   水平空白超過約 2 字寬視為不同區塊（表格左右欄），不合併；
    字級取整行字元大小的中位數，中英文都一樣判斷。
    段與段之間的大間距補一個空格，英文單字才不會黏在一起。 */
 function medianOf(a) {
@@ -740,7 +777,59 @@ function slotPositions(origText, xs, newText, widths, align) {
   }
   return pos;
 }
+/* 同一段裡水平空白超過約 2 字寬就切成不同區塊：表格左右欄
+   同一列、中間大空白，不該抓成同一行修改（2026-12-17 使用者
+   附圖左欄「異」與右欄 IP 被抓成一行）；相鄰字字級比
+   超過 1.5 也切（簽名 24pt＋日期 12pt 同行不能合併成
+   日期的小字級，2026-12-17 使用者回報）。邊界空格丟棄，
+   區塊 bbox/size 依區塊內可見字重算。 */
+function splitLineBlocks(l) {
+  var vis = l.chars.filter(function (c) { return c.ch.trim(); });
+  if (!vis.length) return [l];
+  var size = medianOf(vis.map(function (c) { return c.size; })) || l.size || 12;
+  var maxGap = size * 2;
+  var blocks = [], cur = [], prevRight = null, prevSize = null;
+  l.chars.slice()
+    .sort(function (a, b) { return a.bbox[0] - b.bbox[0]; })
+    .forEach(function (c) {
+      if (c.ch.trim()) {
+        if (prevRight !== null && cur.length &&
+            (c.bbox[0] - prevRight > maxGap ||
+             Math.max(c.size, prevSize) /
+               Math.min(c.size, prevSize) > 1.5)) {
+          blocks.push(cur); cur = [];
+        } else if (prevRight === null) {
+          cur = []; /* 丟掉行首空格 */
+        }
+        cur.push(c);
+        prevSize = c.size;
+        prevRight = prevRight === null ? c.bbox[2]
+                                       : Math.max(prevRight, c.bbox[2]);
+      } else if (cur.length) {
+        cur.push(c);
+      }
+    });
+  if (cur.length) blocks.push(cur);
+  return blocks.map(function (chars) {
+    while (chars.length && !chars[chars.length - 1].ch.trim()) chars.pop();
+    var v = chars.filter(function (c) { return c.ch.trim(); });
+    return {
+      bbox: [Math.min.apply(null, v.map(function (c) { return c.bbox[0]; })),
+             Math.min.apply(null, v.map(function (c) { return c.bbox[1]; })),
+             Math.max.apply(null, v.map(function (c) { return c.bbox[2]; })),
+             Math.max.apply(null, v.map(function (c) { return c.bbox[3]; }))],
+      chars: chars,
+      size: medianOf(v.map(function (c) { return c.size; }))
+    };
+  }).filter(function (b) { return b.chars.length; });
+}
 function rowAt(lines, x, y) {
+  /* 大空白切區塊後再判斷同一行，只編輯點到的那一塊 */
+  var blocks = [];
+  lines.forEach(function (l) {
+    splitLineBlocks(l).forEach(function (b) { blocks.push(b); });
+  });
+  lines = blocks;
   var seed = null, best = 1e9;
   lines.forEach(function (l) {
     var b = l.bbox;
@@ -761,13 +850,34 @@ function rowAt(lines, x, y) {
   var row = lines.filter(function (l) {
     var lcy = (l.bbox[1] + l.bbox[3]) / 2;
     return Math.abs(lcy - cy) < Math.max(seed.size, l.size) * 0.62 &&
-           Math.abs(l.size - seed.size) < Math.max(3, seed.size * 0.6);
+           Math.abs(l.size - seed.size) < Math.max(3, seed.size * 0.4);
   }).sort(function (a, b) { return a.bbox[0] - b.bbox[0]; });
+  /* 直排欄標籤（左欄「異常」上下堆疊）不與左右內容合併：
+     寬約一字、上下有 x 重疊一半以上的同寬區塊，就是直欄。
+     2026-12-17 使用者截圖：「異」與「名單整理。」距離不到
+     2 字寬被合併，紅框壓到「異」。 */
+  function isVertCol(b) {
+    var bw = b.bbox[2] - b.bbox[0];
+    if (bw > b.size * 1.6) return false;
+    return lines.some(function (o) {
+      if (o === b) return false;
+      if (o.bbox[2] - o.bbox[0] > o.size * 1.6) return false;
+      var xo = Math.min(b.bbox[2], o.bbox[2]) -
+               Math.max(b.bbox[0], o.bbox[0]);
+      var ygap = Math.max(o.bbox[1] - b.bbox[3],
+                          b.bbox[1] - o.bbox[3]);
+      return xo > bw * 0.5 && ygap > -b.size * 0.3 &&
+             ygap < b.size * 2.2;
+    });
+  }
   var si = row.indexOf(seed), lo = si, hi = si;
-  var maxGap = Math.max(90, seed.size * 7);
-  while (lo > 0 && row[lo].bbox[0] - row[lo - 1].bbox[2] <= maxGap) lo--;
-  while (hi < row.length - 1 &&
-         row[hi + 1].bbox[0] - row[hi].bbox[2] <= maxGap) hi++;
+  var maxGap = seed.size * 2; /* 空白超過約 2 字寬 = 不同區塊 */
+  if (!isVertCol(seed)) {
+    while (lo > 0 && !isVertCol(row[lo - 1]) &&
+           row[lo].bbox[0] - row[lo - 1].bbox[2] <= maxGap) lo--;
+    while (hi < row.length - 1 && !isVertCol(row[hi + 1]) &&
+           row[hi + 1].bbox[0] - row[hi].bbox[2] <= maxGap) hi++;
+  }
   row = row.slice(lo, hi + 1);
 
   var chars = [];
@@ -1197,23 +1307,25 @@ function repairStrokeWidths(doc, pageObj, queues) {
    比標楷體半粗體還粗，2026-12-16 依使用者實測逐步降：
    0.0075 → 0.0050 → 0.0040 → 0.0030）；原行已有描邊時額外
    補償隨原比例遞減，最少補 0.0009，寧可略細也不要變粗。
-   數字另用 0.0100：全字庫數字字形比標楷體細得多，0.0075 時
-   日期數字墨量還少約 11%，升到 0.0100 才補回；斜線不算數字，
+   數字另用 0.0125：全字庫數字字形比標楷體細得多，0.0075 時
+   日期數字墨量還少約 11%，升到 0.0125 才補回，2026-12-17 使用者要求所有數字
+   再粗一點，升到 0.0125；斜線不算數字，
    跟中文用基本比例（斜線原本就偏粗）。
    回傳比例；字級被手調或自動縮小時描邊跟著等比。 */
 function strokeRatio(origRatio) {
   return origRatio + Math.max(0.0009, 0.003 - 0.45 * origRatio);
 }
 /* 簽章／新增文字沒有原行可比照，直接用基本補償（原行無描邊的
-   比例），粗細接近原稿標楷體；日期時間填空不補，維持只填色。
+   比例），粗細接近原稿標楷體；日期時間填空的數字也比照
+   簽章日期補粗（ffFill 帶基本補償，數字逐字用 0.0125）。
    預覽（SVG stroke-width）與存檔（2 Tr 線寬）都用逐字比例
    乘目前字級，兩邊一致，字級手調時等比縮放。 */
 var BASE_STROKE = strokeRatio(0);   /* 中文／斜線 0.0030 */
-var DIGIT_STROKE = 0.01;            /* 數字 0.0100 */
+var DIGIT_STROKE = 0.0125;          /* 數字 0.0125 */
 /* 逐字描邊比例：base 為該段的基本比例（簽章／新增文字是
    BASE_STROKE，修改文字是比照原行的 lineStroke）；數字至少
    用 DIGIT_STROKE，原行本來就粗（假粗體標籤）時不降；
-   base 為 0（日期時間填空）維持無描邊。 */
+   base 為 0 維持無描邊（目前沒有這種段）。 */
 function charStroke(ch, base) {
   if (!base) return 0;
   return (ch >= "0" && ch <= "9") ? Math.max(base, DIGIT_STROKE) : base;
@@ -1348,7 +1460,7 @@ function writeMarks(doc, marks, loaded, sliceFor) {
           y: py, size: m.nameSize, text: m.name,
           /* 修改文字的新字描邊比照原行（見 lineStroke），
              簽章／新增文字帶基本補償（見 BASE_STROKE）；
-             日期時間填空沒有 stroke，維持只填色 */
+             日期時間填空帶基本補償，數字補粗 0.0125 */
           stroke: m.stroke || 0 });
         if (dated) runs.push({
           x: startAt(textWidth(m.dateText, m.dateSize), px, m.align),
@@ -1800,33 +1912,73 @@ function flushInputs() {
   if (state.nameDirty) rememberVal("#pName", nameEl.value);
   if (state.textDirty) rememberVal("#pText", textEl.value);
 }
+function closeCombos() {
+  document.querySelectorAll(".combo.open").forEach(function (c) {
+    c.classList.remove("open");
+    var b = c.querySelector(".combo-btn");
+    if (b) b.setAttribute("aria-expanded", "false");
+  });
+}
 function useVal(inputSel, t) {
   var el = $(inputSel);
   el.value = t;
   el.dispatchEvent(new Event("input", { bubbles: true }));
+  closeCombos();
+  el.focus();
 }
 function renderHist() {
   HIST_CONFIGS.forEach(function (cfg) {
     var box = $(cfg.box);
     box.innerHTML = "";
+    if (!state[cfg.store].length) {
+      var empty = document.createElement("div");
+      empty.className = "combo-empty";
+      empty.textContent = "尚無記錄";
+      box.appendChild(empty);
+      return;
+    }
     state[cfg.store].forEach(function (t) {
-      var chip = document.createElement("span");
-      chip.className = "chip";
+      var item = document.createElement("span");
+      item.className = "combo-item";
       var use = document.createElement("button");
-      use.type = "button"; use.className = "chip-t";
+      use.type = "button"; use.className = "combo-use";
       use.textContent = t; use.title = t;
       use.onclick = function () { useVal(cfg.input, t); };
       var del = document.createElement("button");
-      del.type = "button"; del.className = "chip-x";
+      del.type = "button"; del.className = "combo-x";
       del.textContent = "×"; del.title = "從記錄移除";
       del.setAttribute("aria-label", "從記錄移除 " + t);
-      del.onclick = function () { forgetVal(cfg.input, t); };
-      chip.appendChild(use); chip.appendChild(del);
-      box.appendChild(chip);
+      /* 刪除後清單保持展開，可連續刪 */
+      del.onclick = function (e) {
+        e.stopPropagation();
+        forgetVal(cfg.input, t);
+      };
+      item.appendChild(use); item.appendChild(del);
+      box.appendChild(item);
     });
   });
 }
 renderHist();
+/* 下拉開關：點 ▾ 展開/收起，點清單外或 Esc 收起 */
+HIST_CONFIGS.forEach(function (cfg) {
+  var combo = $(cfg.input).closest(".combo");
+  var btn = combo.querySelector(".combo-btn");
+  btn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var wasOpen = combo.classList.contains("open");
+    closeCombos();
+    if (!wasOpen) {
+      combo.classList.add("open");
+      btn.setAttribute("aria-expanded", "true");
+    }
+  });
+  combo.querySelector(".combo-list")
+    .addEventListener("click", function (e) { e.stopPropagation(); });
+});
+document.addEventListener("click", closeCombos);
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") closeCombos();
+});
 HIST_CONFIGS.forEach(function (cfg) {
   $(cfg.input).addEventListener("change", function (e) {
     rememberVal(cfg.input, e.target.value);
@@ -2234,7 +2386,6 @@ function finishOpen(d, bytes, name, password) {
   $("#stage").classList.toggle("edit-mode", state.mode === "edit");
   $("#docName").textContent = name;
   $("#docName").title = name;
-  $("#docMeta").textContent = count + " 頁";
   $("#pwRow").style.display = "none";
   $("#pwInput").value = "";
   document.body.classList.add("has-doc");
@@ -2418,7 +2569,7 @@ function editSlotPos(m, x) {
 /* 預覽描邊：SVG 座標就是頁面單位，描邊寬 = 逐字比例 × 目前字級，
    和下載寫入（2 Tr 線寬 = 同比例 × 字級）的粗細一致。
    中文／斜線用基本比例、數字用較高比例（見 core.charStroke）；
-   修改文字比照原行、簽章／新增文字用基本補償，日期時間無描邊。 */
+   修改文字比照原行、簽章／新增文字／日期時間用基本補償。 */
 function strokeStyle(ratio, size) {
   return "paint-order:stroke;stroke:#000;stroke-width:" +
          (ratio * size);
@@ -2514,7 +2665,7 @@ function drawMarks() {
         startDrag(ev, i, sheet);
       });
       svg.appendChild(g);
-      if (m.markMode !== "edit") boxes.push([g, box]);
+      if (m.markMode !== "edit") boxes.push([g, box, m]);
     });
     if (draft) {
       /* 草稿預覽：白底蓋原行＋虛線框，還沒記錄 */
@@ -2541,6 +2692,10 @@ function drawMarks() {
         pair[1].setAttribute("y", b.y - 3);
         pair[1].setAttribute("width", b.width + 6);
         pair[1].setAttribute("height", b.height + 6);
+        /* 記下命中範圍：修改文字模式點到簽章區塊（含字形間隙）
+           要切回簽章編輯，見 editAt */
+        if (pair[2]) pair[2]._hitBox =
+          [b.x - 3, b.y - 3, b.x + b.width + 3, b.y + b.height + 3];
       } catch (e) {}
     });
   });
@@ -2574,7 +2729,7 @@ function addMark(page, x, y) {
   var mark;
   /* 簽章／新增文字比照修改文字加描邊補粗（基本補償比例，
      見 core.baseStroke）：預覽與存檔同比例，接近標楷體粗細。
-     日期時間填空（ffFill）不帶 stroke，維持現狀。 */
+     日期時間填空（ffFill）同樣帶基本補償，數字補粗。 */
   if (state.mode === "namedate") {
     mark = { page: page, x: x, y: y, markMode: "namedate",
              name: state.userName, dateText: state.short,
@@ -2672,6 +2827,19 @@ function cancelEdit() {
   if (changed) toast("已取消，修改未記錄");
 }
 function editAt(page, px, py) {
+  /* 點到已蓋的簽章／新增文字區塊（含字形間隙）切回該標記編輯，
+     不要當整行修改——姓名 24pt、日期 12pt 會被合併成小字級
+     （2026-12-17 使用者回報以前會切回簽章修改） */
+  var pgH = state.pages[page], hit = -1;
+  state.marks.forEach(function (m, idx) {
+    if (m.page !== page || !m._hitBox) return;
+    if (m.markMode !== "namedate" && m.markMode !== "text") return;
+    var hb = m._hitBox;
+    if (px - pgH.bounds[0] >= hb[0] && px - pgH.bounds[0] <= hb[2] &&
+        py - pgH.bounds[1] >= hb[1] && py - pgH.bounds[1] <= hb[3])
+      hit = idx;
+  });
+  if (hit >= 0) { select(hit); return; }
   var exist = -1;
   state.marks.forEach(function (m, idx) {
     if (m.markMode !== "edit" || m.page !== page || !m.redactRect) return;
@@ -2926,6 +3094,8 @@ function ffFill(h, when) {
       name: text, dateText: "",
       nameSize: fitSize(text, s.size, s.gap), dateSize: 12, gap: 6,
       align: s.align, layout: "stack",
+      /* 日期時間數字比照簽章日期描邊補粗（逐字 0.0125） */
+      stroke: core.baseStroke,
       ffHit: h.id
     });
   });
